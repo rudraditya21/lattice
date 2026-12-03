@@ -158,6 +158,322 @@ Value CheckedSignedResult(DType type,
     }
 }
 
+Value EvaluateScalarBinary(const Value& lhs,
+                           const Value& rhs,
+                           parser::BinaryOp op,
+                           int line,
+                           int column) {
+    auto ensure = [&](Value value) {
+        EnsureFiniteOrThrow(value, line, column);
+        return value;
+    };
+    auto is_int = [](DType t) {
+        return t == DType::kI8 || t == DType::kI16 || t == DType::kI32 ||
+               t == DType::kI64 || t == DType::kU8 || t == DType::kU16 ||
+               t == DType::kU32 || t == DType::kU64;
+    };
+    auto is_float = [](DType t) {
+        return t == DType::kF16 || t == DType::kBF16 || t == DType::kF32 ||
+               t == DType::kF64;
+    };
+    auto is_complex = [](DType t) {
+        return t == DType::kC64 || t == DType::kC128;
+    };
+
+    DType target = PromoteType(lhs.type, rhs.type, line, column);
+    Value lcast = CastTo(target, lhs, line, column);
+    Value rcast = CastTo(target, rhs, line, column);
+
+    if (target == DType::kDecimal) {
+        long double lv = lcast.decimal;
+        long double rv = rcast.decimal;
+        lv = RoundDecimal(lv);
+        rv = RoundDecimal(rv);
+        switch (op) {
+            case parser::BinaryOp::kAdd:
+                return Value::Decimal(RoundDecimal(lv + rv));
+            case parser::BinaryOp::kSub:
+                return Value::Decimal(RoundDecimal(lv - rv));
+            case parser::BinaryOp::kMul:
+                return Value::Decimal(RoundDecimal(lv * rv));
+            case parser::BinaryOp::kDiv:
+                if (rv == 0.0L)
+                    throw util::Error("Division by zero", 0, 0);
+                return Value::Decimal(RoundDecimal(lv / rv));
+            case parser::BinaryOp::kEq:
+                return Value::Bool(lv == rv);
+            case parser::BinaryOp::kNe:
+                return Value::Bool(lv != rv);
+            case parser::BinaryOp::kGt:
+                return Value::Bool(lv > rv);
+            case parser::BinaryOp::kGe:
+                return Value::Bool(lv >= rv);
+            case parser::BinaryOp::kLt:
+                return Value::Bool(lv < rv);
+            case parser::BinaryOp::kLe:
+                return Value::Bool(lv <= rv);
+        }
+    }
+
+    if (target == DType::kRational) {
+        auto simplify = [](int64_t num, int64_t den) -> Value {
+            if (den == 0)
+                throw util::Error("Division by zero", 0, 0);
+            return Value::RationalValueNormalized(num, den);
+        };
+        int64_t ln = lcast.rational.num;
+        int64_t ld = lcast.rational.den;
+        int64_t rn = rcast.rational.num;
+        int64_t rd = rcast.rational.den;
+        switch (op) {
+            case parser::BinaryOp::kAdd:
+                return simplify(
+                    CheckedAdd(CheckedMultiply(ln, rd, line, column),
+                               CheckedMultiply(rn, ld, line, column),
+                               line, column),
+                    CheckedMultiply(ld, rd, line, column));
+            case parser::BinaryOp::kSub:
+                return simplify(
+                    CheckedSubtract(
+                        CheckedMultiply(ln, rd, line, column),
+                        CheckedMultiply(rn, ld, line, column),
+                        line, column),
+                    CheckedMultiply(ld, rd, line, column));
+            case parser::BinaryOp::kMul:
+                return simplify(CheckedMultiply(ln, rn, line, column),
+                                CheckedMultiply(ld, rd, line, column));
+            case parser::BinaryOp::kDiv:
+                return simplify(CheckedMultiply(ln, rd, line, column),
+                                CheckedMultiply(ld, rn, line, column));
+            case parser::BinaryOp::kEq:
+            case parser::BinaryOp::kNe:
+            case parser::BinaryOp::kGt:
+            case parser::BinaryOp::kGe:
+            case parser::BinaryOp::kLt:
+            case parser::BinaryOp::kLe: {
+                int64_t left =
+                    CheckedMultiply(ln, rd, line, column);
+                int64_t right =
+                    CheckedMultiply(rn, ld, line, column);
+                switch (op) {
+                    case parser::BinaryOp::kEq:
+                        return Value::Bool(left == right);
+                    case parser::BinaryOp::kNe:
+                        return Value::Bool(left != right);
+                    case parser::BinaryOp::kGt:
+                        return Value::Bool(left > right);
+                    case parser::BinaryOp::kGe:
+                        return Value::Bool(left >= right);
+                    case parser::BinaryOp::kLt:
+                        return Value::Bool(left < right);
+                    case parser::BinaryOp::kLe:
+                        return Value::Bool(left <= right);
+                    default:
+                        break;
+                }
+                break;
+            }
+        }
+    }
+
+    if (is_complex(target)) {
+        std::complex<double> lcv =
+            target == DType::kC128
+                ? lcast.complex
+                : std::complex<double>(
+                      static_cast<double>(lcast.complex.real()),
+                      static_cast<double>(lcast.complex.imag()));
+        std::complex<double> rcv =
+            target == DType::kC128
+                ? rcast.complex
+                : std::complex<double>(
+                      static_cast<double>(rcast.complex.real()),
+                      static_cast<double>(rcast.complex.imag()));
+        switch (op) {
+            case parser::BinaryOp::kAdd: {
+                auto res = lcv + rcv;
+                return ensure(target == DType::kC64
+                                  ? Value::Complex64(std::complex<float>(
+                                        static_cast<float>(res.real()),
+                                        static_cast<float>(res.imag())))
+                                  : Value::Complex128(res));
+            }
+            case parser::BinaryOp::kSub: {
+                auto res = lcv - rcv;
+                return ensure(target == DType::kC64
+                                  ? Value::Complex64(std::complex<float>(
+                                        static_cast<float>(res.real()),
+                                        static_cast<float>(res.imag())))
+                                  : Value::Complex128(res));
+            }
+            case parser::BinaryOp::kMul: {
+                auto res = lcv * rcv;
+                return ensure(target == DType::kC64
+                                  ? Value::Complex64(std::complex<float>(
+                                        static_cast<float>(res.real()),
+                                        static_cast<float>(res.imag())))
+                                  : Value::Complex128(res));
+            }
+            case parser::BinaryOp::kDiv: {
+                if (rcv.real() == 0.0 && rcv.imag() == 0.0) {
+                    throw util::Error("Division by zero", line,
+                                      column);
+                }
+                auto res = lcv / rcv;
+                return ensure(target == DType::kC64
+                                  ? Value::Complex64(std::complex<float>(
+                                        static_cast<float>(res.real()),
+                                        static_cast<float>(res.imag())))
+                                  : Value::Complex128(res));
+            }
+            case parser::BinaryOp::kEq:
+                return ensure(Value::Bool(lcv == rcv));
+            case parser::BinaryOp::kNe:
+                return ensure(Value::Bool(lcv != rcv));
+            case parser::BinaryOp::kGt:
+            case parser::BinaryOp::kGe:
+            case parser::BinaryOp::kLt:
+            case parser::BinaryOp::kLe:
+                throw util::Error("Complex comparison not supported", line,
+                                  column);
+        }
+    }
+
+    if (is_float(target)) {
+        double lv = lcast.f64;
+        double rv = rcast.f64;
+        switch (op) {
+            case parser::BinaryOp::kAdd:
+                return ensure(Value::F64(lv + rv));
+            case parser::BinaryOp::kSub:
+                return ensure(Value::F64(lv - rv));
+            case parser::BinaryOp::kMul:
+                return ensure(Value::F64(lv * rv));
+            case parser::BinaryOp::kDiv:
+                if (rv == 0.0) {
+                    throw util::Error("Division by zero", line,
+                                      column);
+                }
+                return ensure(Value::F64(lv / rv));
+            case parser::BinaryOp::kEq:
+                return ensure(Value::Bool(lv == rv));
+            case parser::BinaryOp::kNe:
+                return ensure(Value::Bool(lv != rv));
+            case parser::BinaryOp::kGt:
+                return ensure(Value::Bool(lv > rv));
+            case parser::BinaryOp::kGe:
+                return ensure(Value::Bool(lv >= rv));
+            case parser::BinaryOp::kLt:
+                return ensure(Value::Bool(lv < rv));
+            case parser::BinaryOp::kLe:
+                return ensure(Value::Bool(lv <= rv));
+        }
+    }
+
+    if (is_int(target)) {
+        const bool is_unsigned = IsUnsignedInt(target);
+        if (is_unsigned) {
+            uint64_t lv = lcast.u64;
+            uint64_t rv = rcast.u64;
+            switch (op) {
+                case parser::BinaryOp::kAdd:
+                    return ensure(
+                        target == DType::kU32
+                            ? Value::U32(static_cast<uint32_t>(lv + rv))
+                            : Value::U64(lv + rv));
+                case parser::BinaryOp::kSub:
+                    return ensure(
+                        target == DType::kU32
+                            ? Value::U32(static_cast<uint32_t>(lv - rv))
+                            : Value::U64(lv - rv));
+                case parser::BinaryOp::kMul:
+                    return ensure(
+                        target == DType::kU32
+                            ? Value::U32(static_cast<uint32_t>(lv * rv))
+                            : Value::U64(lv * rv));
+                case parser::BinaryOp::kDiv:
+                    if (rv == 0) {
+                        throw util::Error("Division by zero", line,
+                                          column);
+                    }
+                    return ensure(Value::F64(static_cast<double>(lv) /
+                                             static_cast<double>(rv)));
+                case parser::BinaryOp::kEq:
+                    return ensure(Value::Bool(lv == rv));
+                case parser::BinaryOp::kNe:
+                    return ensure(Value::Bool(lv != rv));
+                case parser::BinaryOp::kGt:
+                    return ensure(Value::Bool(lv > rv));
+                case parser::BinaryOp::kGe:
+                    return ensure(Value::Bool(lv >= rv));
+                case parser::BinaryOp::kLt:
+                    return ensure(Value::Bool(lv < rv));
+                case parser::BinaryOp::kLe:
+                    return ensure(Value::Bool(lv <= rv));
+            }
+        } else {
+            int64_t lv = lcast.i64;
+            int64_t rv = rcast.i64;
+            switch (op) {
+                case parser::BinaryOp::kAdd:
+                case parser::BinaryOp::kSub:
+                case parser::BinaryOp::kMul:
+                    return ensure(CheckedSignedResult(target, lv, rv, op,
+                                                      line, column));
+                case parser::BinaryOp::kDiv:
+                    if (rv == 0) {
+                        throw util::Error("Division by zero", line,
+                                          column);
+                    }
+                    return ensure(Value::F64(static_cast<double>(lv) /
+                                             static_cast<double>(rv)));
+                case parser::BinaryOp::kEq:
+                    return ensure(Value::Bool(lv == rv));
+                case parser::BinaryOp::kNe:
+                    return ensure(Value::Bool(lv != rv));
+                case parser::BinaryOp::kGt:
+                    return ensure(Value::Bool(lv > rv));
+                case parser::BinaryOp::kGe:
+                    return ensure(Value::Bool(lv >= rv));
+                case parser::BinaryOp::kLt:
+                    return ensure(Value::Bool(lv < rv));
+                case parser::BinaryOp::kLe:
+                    return ensure(Value::Bool(lv <= rv));
+            }
+        }
+    }
+
+    // Fallback to double.
+    double lv = lhs.f64;
+    double rv = rhs.f64;
+    switch (op) {
+        case parser::BinaryOp::kAdd:
+            return ensure(Value::F64(lv + rv));
+        case parser::BinaryOp::kSub:
+            return ensure(Value::F64(lv - rv));
+        case parser::BinaryOp::kMul:
+            return ensure(Value::F64(lv * rv));
+        case parser::BinaryOp::kDiv:
+            if (rv == 0.0) {
+                throw util::Error("Division by zero", line, column);
+            }
+            return ensure(Value::F64(lv / rv));
+        case parser::BinaryOp::kEq:
+            return ensure(Value::Bool(lv == rv));
+        case parser::BinaryOp::kNe:
+            return ensure(Value::Bool(lv != rv));
+        case parser::BinaryOp::kGt:
+            return ensure(Value::Bool(lv > rv));
+        case parser::BinaryOp::kGe:
+            return ensure(Value::Bool(lv >= rv));
+        case parser::BinaryOp::kLt:
+            return ensure(Value::Bool(lv < rv));
+        case parser::BinaryOp::kLe:
+            return ensure(Value::Bool(lv <= rv));
+    }
+    throw std::runtime_error("Unhandled binary operator");
+}
+
 }  // namespace
 
 Value Evaluator::EvaluateBinary(const parser::BinaryExpression& expr) {
@@ -587,311 +903,7 @@ Value Evaluator::EvaluateBinary(const parser::BinaryExpression& expr) {
         }
         throw util::Error("Record comparison only supports == and !=", 0, 0);
     }
-    auto is_int = [](DType t) {
-        return t == DType::kI8 || t == DType::kI16 || t == DType::kI32 ||
-               t == DType::kI64 || t == DType::kU8 || t == DType::kU16 ||
-               t == DType::kU32 || t == DType::kU64;
-    };
-    auto is_float = [](DType t) {
-        return t == DType::kF16 || t == DType::kBF16 || t == DType::kF32 ||
-               t == DType::kF64;
-    };
-    auto is_complex = [](DType t) {
-        return t == DType::kC64 || t == DType::kC128;
-    };
-
-    DType target = PromoteType(lhs.type, rhs.type, expr.line, expr.column);
-    Value lcast = CastTo(target, lhs, expr.line, expr.column);
-    Value rcast = CastTo(target, rhs, expr.line, expr.column);
-
-    if (target == DType::kDecimal) {
-        long double lv = lcast.decimal;
-        long double rv = rcast.decimal;
-        lv = RoundDecimal(lv);
-        rv = RoundDecimal(rv);
-        switch (expr.op) {
-            case parser::BinaryOp::kAdd:
-                return Value::Decimal(RoundDecimal(lv + rv));
-            case parser::BinaryOp::kSub:
-                return Value::Decimal(RoundDecimal(lv - rv));
-            case parser::BinaryOp::kMul:
-                return Value::Decimal(RoundDecimal(lv * rv));
-            case parser::BinaryOp::kDiv:
-                if (rv == 0.0L)
-                    throw util::Error("Division by zero", 0, 0);
-                return Value::Decimal(RoundDecimal(lv / rv));
-            case parser::BinaryOp::kEq:
-                return Value::Bool(lv == rv);
-            case parser::BinaryOp::kNe:
-                return Value::Bool(lv != rv);
-            case parser::BinaryOp::kGt:
-                return Value::Bool(lv > rv);
-            case parser::BinaryOp::kGe:
-                return Value::Bool(lv >= rv);
-            case parser::BinaryOp::kLt:
-                return Value::Bool(lv < rv);
-            case parser::BinaryOp::kLe:
-                return Value::Bool(lv <= rv);
-        }
-    }
-
-    if (target == DType::kRational) {
-        auto simplify = [](int64_t num, int64_t den) -> Value {
-            if (den == 0)
-                throw util::Error("Division by zero", 0, 0);
-            return Value::RationalValueNormalized(num, den);
-        };
-        int64_t ln = lcast.rational.num;
-        int64_t ld = lcast.rational.den;
-        int64_t rn = rcast.rational.num;
-        int64_t rd = rcast.rational.den;
-        switch (expr.op) {
-            case parser::BinaryOp::kAdd:
-                return simplify(
-                    CheckedAdd(CheckedMultiply(ln, rd, expr.line, expr.column),
-                               CheckedMultiply(rn, ld, expr.line, expr.column),
-                               expr.line, expr.column),
-                    CheckedMultiply(ld, rd, expr.line, expr.column));
-            case parser::BinaryOp::kSub:
-                return simplify(
-                    CheckedSubtract(
-                        CheckedMultiply(ln, rd, expr.line, expr.column),
-                        CheckedMultiply(rn, ld, expr.line, expr.column),
-                        expr.line, expr.column),
-                    CheckedMultiply(ld, rd, expr.line, expr.column));
-            case parser::BinaryOp::kMul:
-                return simplify(CheckedMultiply(ln, rn, expr.line, expr.column),
-                                CheckedMultiply(ld, rd, expr.line, expr.column));
-            case parser::BinaryOp::kDiv:
-                return simplify(CheckedMultiply(ln, rd, expr.line, expr.column),
-                                CheckedMultiply(ld, rn, expr.line, expr.column));
-            case parser::BinaryOp::kEq:
-            case parser::BinaryOp::kNe:
-            case parser::BinaryOp::kGt:
-            case parser::BinaryOp::kGe:
-            case parser::BinaryOp::kLt:
-            case parser::BinaryOp::kLe: {
-                int64_t left =
-                    CheckedMultiply(ln, rd, expr.line, expr.column);
-                int64_t right =
-                    CheckedMultiply(rn, ld, expr.line, expr.column);
-                switch (expr.op) {
-                    case parser::BinaryOp::kEq:
-                        return Value::Bool(left == right);
-                    case parser::BinaryOp::kNe:
-                        return Value::Bool(left != right);
-                    case parser::BinaryOp::kGt:
-                        return Value::Bool(left > right);
-                    case parser::BinaryOp::kGe:
-                        return Value::Bool(left >= right);
-                    case parser::BinaryOp::kLt:
-                        return Value::Bool(left < right);
-                    case parser::BinaryOp::kLe:
-                        return Value::Bool(left <= right);
-                    default:
-                        break;
-                }
-                break;
-            }
-        }
-    }
-
-    if (is_complex(target)) {
-        std::complex<double> lcv =
-            target == DType::kC128
-                ? lcast.complex
-                : std::complex<double>(
-                      static_cast<double>(lcast.complex.real()),
-                      static_cast<double>(lcast.complex.imag()));
-        std::complex<double> rcv =
-            target == DType::kC128
-                ? rcast.complex
-                : std::complex<double>(
-                      static_cast<double>(rcast.complex.real()),
-                      static_cast<double>(rcast.complex.imag()));
-        switch (expr.op) {
-            case parser::BinaryOp::kAdd: {
-                auto res = lcv + rcv;
-                return ensure(target == DType::kC64
-                                  ? Value::Complex64(std::complex<float>(
-                                        static_cast<float>(res.real()),
-                                        static_cast<float>(res.imag())))
-                                  : Value::Complex128(res));
-            }
-            case parser::BinaryOp::kSub: {
-                auto res = lcv - rcv;
-                return ensure(target == DType::kC64
-                                  ? Value::Complex64(std::complex<float>(
-                                        static_cast<float>(res.real()),
-                                        static_cast<float>(res.imag())))
-                                  : Value::Complex128(res));
-            }
-            case parser::BinaryOp::kMul: {
-                auto res = lcv * rcv;
-                return ensure(target == DType::kC64
-                                  ? Value::Complex64(std::complex<float>(
-                                        static_cast<float>(res.real()),
-                                        static_cast<float>(res.imag())))
-                                  : Value::Complex128(res));
-            }
-            case parser::BinaryOp::kDiv: {
-                if (rcv.real() == 0.0 && rcv.imag() == 0.0) {
-                    throw util::Error("Division by zero", expr.line,
-                                      expr.column);
-                }
-                auto res = lcv / rcv;
-                return ensure(target == DType::kC64
-                                  ? Value::Complex64(std::complex<float>(
-                                        static_cast<float>(res.real()),
-                                        static_cast<float>(res.imag())))
-                                  : Value::Complex128(res));
-            }
-            case parser::BinaryOp::kEq:
-                return ensure(Value::Bool(lcv == rcv));
-            case parser::BinaryOp::kNe:
-                return ensure(Value::Bool(lcv != rcv));
-            case parser::BinaryOp::kGt:
-            case parser::BinaryOp::kGe:
-            case parser::BinaryOp::kLt:
-            case parser::BinaryOp::kLe:
-                throw util::Error("Complex comparison not supported", expr.line,
-                                  expr.column);
-        }
-    }
-
-    if (is_float(target)) {
-        double lv = lcast.f64;
-        double rv = rcast.f64;
-        switch (expr.op) {
-            case parser::BinaryOp::kAdd:
-                return ensure(Value::F64(lv + rv));
-            case parser::BinaryOp::kSub:
-                return ensure(Value::F64(lv - rv));
-            case parser::BinaryOp::kMul:
-                return ensure(Value::F64(lv * rv));
-            case parser::BinaryOp::kDiv:
-                if (rv == 0.0) {
-                    throw util::Error("Division by zero", expr.line,
-                                      expr.column);
-                }
-                return ensure(Value::F64(lv / rv));
-            case parser::BinaryOp::kEq:
-                return ensure(Value::Bool(lv == rv));
-            case parser::BinaryOp::kNe:
-                return ensure(Value::Bool(lv != rv));
-            case parser::BinaryOp::kGt:
-                return ensure(Value::Bool(lv > rv));
-            case parser::BinaryOp::kGe:
-                return ensure(Value::Bool(lv >= rv));
-            case parser::BinaryOp::kLt:
-                return ensure(Value::Bool(lv < rv));
-            case parser::BinaryOp::kLe:
-                return ensure(Value::Bool(lv <= rv));
-        }
-    }
-
-    if (is_int(target)) {
-        const bool is_unsigned = IsUnsignedInt(target);
-        if (is_unsigned) {
-            uint64_t lv = lcast.u64;
-            uint64_t rv = rcast.u64;
-            switch (expr.op) {
-                case parser::BinaryOp::kAdd:
-                    return ensure(
-                        target == DType::kU32
-                            ? Value::U32(static_cast<uint32_t>(lv + rv))
-                            : Value::U64(lv + rv));
-                case parser::BinaryOp::kSub:
-                    return ensure(
-                        target == DType::kU32
-                            ? Value::U32(static_cast<uint32_t>(lv - rv))
-                            : Value::U64(lv - rv));
-                case parser::BinaryOp::kMul:
-                    return ensure(
-                        target == DType::kU32
-                            ? Value::U32(static_cast<uint32_t>(lv * rv))
-                            : Value::U64(lv * rv));
-                case parser::BinaryOp::kDiv:
-                    if (rv == 0) {
-                        throw util::Error("Division by zero", expr.line,
-                                          expr.column);
-                    }
-                    return ensure(Value::F64(static_cast<double>(lv) /
-                                             static_cast<double>(rv)));
-                case parser::BinaryOp::kEq:
-                    return ensure(Value::Bool(lv == rv));
-                case parser::BinaryOp::kNe:
-                    return ensure(Value::Bool(lv != rv));
-                case parser::BinaryOp::kGt:
-                    return ensure(Value::Bool(lv > rv));
-                case parser::BinaryOp::kGe:
-                    return ensure(Value::Bool(lv >= rv));
-                case parser::BinaryOp::kLt:
-                    return ensure(Value::Bool(lv < rv));
-                case parser::BinaryOp::kLe:
-                    return ensure(Value::Bool(lv <= rv));
-            }
-        } else {
-            int64_t lv = lcast.i64;
-            int64_t rv = rcast.i64;
-            switch (expr.op) {
-                case parser::BinaryOp::kAdd:
-                case parser::BinaryOp::kSub:
-                case parser::BinaryOp::kMul:
-                    return ensure(CheckedSignedResult(target, lv, rv, expr.op,
-                                                      expr.line, expr.column));
-                case parser::BinaryOp::kDiv:
-                    if (rv == 0) {
-                        throw util::Error("Division by zero", expr.line,
-                                          expr.column);
-                    }
-                    return ensure(Value::F64(static_cast<double>(lv) /
-                                             static_cast<double>(rv)));
-                case parser::BinaryOp::kEq:
-                    return ensure(Value::Bool(lv == rv));
-                case parser::BinaryOp::kNe:
-                    return ensure(Value::Bool(lv != rv));
-                case parser::BinaryOp::kGt:
-                    return ensure(Value::Bool(lv > rv));
-                case parser::BinaryOp::kGe:
-                    return ensure(Value::Bool(lv >= rv));
-                case parser::BinaryOp::kLt:
-                    return ensure(Value::Bool(lv < rv));
-                case parser::BinaryOp::kLe:
-                    return ensure(Value::Bool(lv <= rv));
-            }
-        }
-    }
-
-    // Fallback to double.
-    double lv = lhs.f64;
-    double rv = rhs.f64;
-    switch (expr.op) {
-        case parser::BinaryOp::kAdd:
-            return ensure(Value::F64(lv + rv));
-        case parser::BinaryOp::kSub:
-            return ensure(Value::F64(lv - rv));
-        case parser::BinaryOp::kMul:
-            return ensure(Value::F64(lv * rv));
-        case parser::BinaryOp::kDiv:
-            if (rv == 0.0) {
-                throw util::Error("Division by zero", expr.line, expr.column);
-            }
-            return ensure(Value::F64(lv / rv));
-        case parser::BinaryOp::kEq:
-            return ensure(Value::Bool(lv == rv));
-        case parser::BinaryOp::kNe:
-            return ensure(Value::Bool(lv != rv));
-        case parser::BinaryOp::kGt:
-            return ensure(Value::Bool(lv > rv));
-        case parser::BinaryOp::kGe:
-            return ensure(Value::Bool(lv >= rv));
-        case parser::BinaryOp::kLt:
-            return ensure(Value::Bool(lv < rv));
-        case parser::BinaryOp::kLe:
-            return ensure(Value::Bool(lv <= rv));
-    }
-    throw std::runtime_error("Unhandled binary operator");
+    return EvaluateScalarBinary(lhs, rhs, expr.op, expr.line, expr.column);
 }
 
 }  // namespace lattice::runtime
