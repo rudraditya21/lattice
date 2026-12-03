@@ -11,6 +11,7 @@ set(LATTICE_SOURCES
     src/parser/parser.cpp
     src/repl/repl.cpp
     src/runtime/ops.cpp
+    src/runtime/numeric_ops.cpp
     src/runtime/builtins/value_builtins.cpp
     src/runtime/builtins/scalar_math_builtins.cpp
     src/runtime/builtins/tensor_builtins.cpp
