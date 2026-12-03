@@ -83,6 +83,12 @@ void TypeCheckStmt(const std::string& stmt) {
   checker.Check(parsed.get());
 }
 
+std::shared_ptr<rt::Environment> MakeEnvWithBuiltins() {
+  auto env = std::make_shared<rt::Environment>();
+  bt::InstallBuiltins(env);
+  return env;
+}
+
 const rt::Value& Unwrap(const std::optional<rt::Value>& v, const std::string& name,
                         TestContext* ctx) {
   ExpectTrue(v.has_value(), name + "_present", ctx);

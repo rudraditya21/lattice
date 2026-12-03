@@ -4,8 +4,7 @@
 namespace test {
 
 void RunRuntimeTests(TestContext* ctx) {
-  auto env = std::make_shared<rt::Environment>();
-  bt::InstallBuiltins(env);
+  auto env = MakeEnvWithBuiltins();
 
   ExpectNear(EvalExpr("1 + 2 * 3 - 4 / 2", env).number, 5.0, "precedence", ctx);
   ExpectNear(EvalExpr("-3 + 5", env).number, 2.0, "unary_minus", ctx);

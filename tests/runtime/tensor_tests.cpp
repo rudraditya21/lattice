@@ -3,8 +3,7 @@
 namespace test {
 
 void RunTensorTests(TestContext* ctx) {
-  auto env = std::make_shared<rt::Environment>();
-  bt::InstallBuiltins(env);
+  auto env = MakeEnvWithBuiltins();
 
   auto t1 = EvalExpr("tensor(3, 1)", env);  // shape (3,) fill 1
   ExpectTrue(t1.type == rt::DType::kTensor, "tensor_type", ctx);

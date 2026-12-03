@@ -6,8 +6,7 @@
 namespace test {
 
 void RunPrintTests(TestContext* ctx) {
-  auto env = std::make_shared<rt::Environment>();
-  bt::InstallBuiltins(env);
+  auto env = MakeEnvWithBuiltins();
   bt::InstallPrint(env);
 
   // We don't capture stdout here; just verify print returns 0 and doesn't throw.

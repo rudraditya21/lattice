@@ -3,8 +3,7 @@
 namespace test {
 
 void RunDestructuringTests(TestContext* ctx) {
-  auto env = std::make_shared<rt::Environment>();
-  bt::InstallBuiltins(env);
+  auto env = MakeEnvWithBuiltins();
 
   // Tuple destructuring.
   EvalStmt("(a, b) = (1, 2)", env);

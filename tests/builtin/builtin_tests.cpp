@@ -3,8 +3,7 @@
 namespace test {
 
 void RunBuiltinTests(TestContext* ctx) {
-  auto env = std::make_shared<rt::Environment>();
-  bt::InstallBuiltins(env);
+  auto env = MakeEnvWithBuiltins();
   auto pi = EvalExpr("pi", env);
   auto e = EvalExpr("e", env);
   auto gamma = EvalExpr("gamma", env);

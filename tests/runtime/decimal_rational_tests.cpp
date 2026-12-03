@@ -3,8 +3,7 @@
 namespace test {
 
 void RunDecimalRationalTests(TestContext* ctx) {
-  auto env = std::make_shared<rt::Environment>();
-  bt::InstallBuiltins(env);
+  auto env = MakeEnvWithBuiltins();
 
   // Decimal precision round-trip.
   EvalStmt("set_decimal_precision(4)", env);

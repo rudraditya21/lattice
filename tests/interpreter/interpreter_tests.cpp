@@ -8,8 +8,7 @@
 namespace test {
 
 void RunInterpreterTests(TestContext* ctx) {
-  auto env = std::make_shared<rt::Environment>();
-  bt::InstallBuiltins(env);
+  auto env = MakeEnvWithBuiltins();
 
   // Simple sequential statements.
   std::string src = "a = 2; b = a * 4; b + 1;";

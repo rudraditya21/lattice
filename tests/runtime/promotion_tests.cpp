@@ -26,8 +26,7 @@ void RunPromotionTests(TestContext* ctx) {
   ExpectTrue(threw_cross_decimal, "decimal_cross_type_blocks", ctx);
 
   // Interpreter-level promotion behavior.
-  auto env = std::make_shared<rt::Environment>();
-  bt::InstallBuiltins(env);
+  auto env = MakeEnvWithBuiltins();
 
   auto int_add = EvalExpr("1 + 2", env);
   ExpectTrue(int_add.type == rt::DType::kI32, "int_add_stays_i32", ctx);

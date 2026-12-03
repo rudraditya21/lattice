@@ -52,6 +52,7 @@ void TypeCheckStmt(const std::string& stmt);
 // Helper to unwrap optional values in tests with a presence check.
 const rt::Value& Unwrap(const std::optional<rt::Value>& v, const std::string& name,
                         TestContext* ctx);
+std::shared_ptr<rt::Environment> MakeEnvWithBuiltins();
 std::filesystem::path MakeTempDir(const std::string& prefix);
 
 }  // namespace test

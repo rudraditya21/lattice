@@ -3,8 +3,7 @@
 namespace test {
 
 void RunErrorLocationTests(TestContext* ctx) {
-  auto env = std::make_shared<rt::Environment>();
-  bt::InstallBuiltins(env);
+  auto env = MakeEnvWithBuiltins();
 
   auto expect_loc = [&](const std::string& code, const std::string& name) {
     bool has_loc = false;

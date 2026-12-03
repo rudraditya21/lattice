@@ -3,8 +3,7 @@
 namespace test {
 
 void RunComplexTests(TestContext* ctx) {
-  auto env = std::make_shared<rt::Environment>();
-  bt::InstallBuiltins(env);
+  auto env = MakeEnvWithBuiltins();
 
   auto csum = EvalExpr("complex(1, 2) + complex(3, 4)", env);
   ExpectTrue(csum.type == rt::DType::kC128, "complex_sum_type", ctx);

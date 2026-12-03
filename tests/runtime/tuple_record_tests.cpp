@@ -3,8 +3,7 @@
 namespace test {
 
 void RunTupleRecordTests(TestContext* ctx) {
-  auto env = std::make_shared<rt::Environment>();
-  bt::InstallBuiltins(env);
+  auto env = MakeEnvWithBuiltins();
 
   // Tuple literal and indexing.
   auto tup = EvalExpr("(1, 2.5, \"x\")", env);

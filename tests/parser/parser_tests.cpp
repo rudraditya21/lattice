@@ -3,8 +3,7 @@
 namespace test {
 
 void RunParserTests(TestContext* ctx) {
-  auto env = std::make_shared<rt::Environment>();
-  bt::InstallBuiltins(env);
+  auto env = MakeEnvWithBuiltins();
   auto expect_error = [&](const std::string& src, const std::string& name) {
     bool caught = false;
     try {
