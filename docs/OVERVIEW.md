@@ -43,7 +43,7 @@
 - Interface: alloc/free, streams, events, capability flags, tensor/FFT/BLAS/conv descriptors; status/error codes.
 - CPU backend: aligned allocs with canaries, zero-init, scrub-on-free, pooling for small blocks, NUMA hint (`LATTICE_NUMA_NODE`), leak tracking.
 - Optional GPU backends provide device-specific memory and selected tensor operation implementations; available capabilities vary by backend.
-- CPU streams use a shared worker pool with event dependencies and an optional deterministic mode. Per-stream priority settings currently have no effect.
+- CPU streams use a shared worker pool with event dependencies and an optional deterministic mode. The scheduler does not expose task priority controls.
 - Docs: see `docs/BACKEND.md` for guarantees/unsupported items.
 
 ## Testing

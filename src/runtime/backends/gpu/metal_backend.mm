@@ -225,11 +225,8 @@ class MetalStream final : public Stream {
             return;
         Submit([ev]() { ev->Record(); });
     }
-    void SetPriority(int priority) override { priority_ = priority; }
-
    private:
     id<MTLCommandQueue> queue_ = nil;
-    int priority_ = 0;
     std::vector<std::shared_ptr<Event>> deps_;
     ProfilingState* profiling_ = nullptr;
     int device_index_ = -1;
@@ -612,10 +609,6 @@ StatusOr<uint64_t> MetalBackend::ElapsedNs(
     }
     double elapsed_sec = end_time - start_time;
     return static_cast<uint64_t>(elapsed_sec * 1e9);
-}
-
-void MetalBackend::SetDefaultPriority(int priority) {
-    default_priority_ = priority;
 }
 
 void MetalBackend::SetDeterministic(bool deterministic) {

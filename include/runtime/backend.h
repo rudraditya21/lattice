@@ -176,7 +176,6 @@ class Stream {
     virtual void AddDependency(const std::shared_ptr<Event>& ev) = 0;
     virtual StatusOr<std::shared_ptr<Event>> CreateEvent() const = 0;
     virtual void RecordEvent(const std::shared_ptr<Event>& ev) = 0;
-    virtual void SetPriority(int priority) = 0;  // higher means higher priority
 };
 
 struct TensorDesc {
@@ -230,7 +229,6 @@ class Backend {
     virtual StatusOr<uint64_t> ElapsedNs(
         const std::shared_ptr<Event>& start,
         const std::shared_ptr<Event>& end) const = 0;
-    virtual void SetDefaultPriority(int priority) = 0;
     virtual void SetDeterministic(bool deterministic) = 0;
 };
 
@@ -261,12 +259,10 @@ class CpuBackend final : public Backend {
     ProfilingCounters ProfilingStats() const override;
     void ResetProfilingStats() override;
     void SetProfilingHook(ProfilingHook hook) override;
-    void SetDefaultPriority(int priority) override;
     void SetDeterministic(bool deterministic) override;
 
    private:
     int preferred_numa_node_ = -1;  // -1 means default OS policy
-    int default_priority_ = 0;
     mutable ExecutionConfig exec_config_{};
     mutable std::mutex config_mu_;
     std::shared_ptr<ProfilingState> profiling_;

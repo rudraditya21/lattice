@@ -7,7 +7,7 @@ backend-specific; an operation available on CPU is not necessarily available on 
 - Alignment: allocations are 64-byte aligned by default; request a different alignment via `Allocate(bytes, alignment)`. CPU allocations are zero-initialized and scrubbed before free (best-effort).
 - Thread-safety: `Backend` creation and singleton access are thread-safe. Streams can be created from multiple threads. Submitting work to a stream is thread-safe; each stream synchronizes its own tasks.
 - Determinism: CPU backend executes tasks in the order submitted per stream. RNG builtins (`philox`, `threefry`, distribution samplers) are deterministic given the same seed/stream/counter. Parallel kernels may reorder floating-point operations; use a single-threaded stream for strict determinism.
-- CPU scheduling: streams submit work to a shared fixed-size worker pool. Normal mode may run up to three additional queued tasks inline; deterministic mode disables batching and takes tasks from queue fronts. Per-stream priority settings currently have no effect. CPU does not pin worker threads to NUMA nodes or support externally waitable events.
+- CPU scheduling: streams submit work to a shared fixed-size worker pool. Normal mode may run up to three additional queued tasks inline; deterministic mode disables batching and takes tasks from queue fronts. CPU does not pin worker threads to NUMA nodes or support externally waitable events.
 
 ## Stream/Queue Semantics
 - Ordering: each `Stream` is FIFO. Submissions to the same stream are executed in order. There is no implicit ordering between different streams.

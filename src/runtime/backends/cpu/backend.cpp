@@ -499,13 +499,10 @@ class CpuStream final : public Stream {
             return;
         Submit([ev]() { ev->Record(); });
     }
-    void SetPriority(int priority) override { priority_ = priority; }
-
    private:
     mutable std::mutex mu_;
     std::vector<std::shared_ptr<Event>> deps_;
     std::shared_future<void> tail_;
-    int priority_ = 0;
     ProfilingState* profiling_ = nullptr;
     int device_index_ = 0;
 };
@@ -552,7 +549,6 @@ CpuBackend::CpuBackend() {
             preferred_numa_node_ = -1;
         }
     }
-    default_priority_ = 0;
 }
 
 CpuBackend::~CpuBackend() {
@@ -733,10 +729,6 @@ StatusOr<uint64_t> CpuBackend::ElapsedNs(
     if (ns < 0)
         ns = 0;
     return static_cast<uint64_t>(ns);
-}
-
-void CpuBackend::SetDefaultPriority(int priority) {
-    default_priority_ = priority;
 }
 
 void CpuBackend::SetDeterministic(bool deterministic) {

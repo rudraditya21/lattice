@@ -101,7 +101,6 @@ class CudaBackend final : public Backend {
     StatusOr<uint64_t> ElapsedNs(
         const std::shared_ptr<Event>& start,
         const std::shared_ptr<Event>& end) const override;
-    void SetDefaultPriority(int priority) override;
     void SetDeterministic(bool deterministic) override;
 
     int DeviceCount() const;
@@ -184,7 +183,6 @@ class CudaBackend final : public Backend {
     mutable std::mutex mu_;
     mutable std::mutex config_mu_;
     mutable std::unique_ptr<MemoryPool> pinned_pool_;
-    int default_priority_ = 0;
     bool deterministic_ = false;
     mutable ExecutionConfig exec_config_{};
     std::shared_ptr<ProfilingState> profiling_;

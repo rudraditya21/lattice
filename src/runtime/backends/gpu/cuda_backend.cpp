@@ -367,14 +367,11 @@ class CudaStream final : public Stream {
         Submit([ev]() { ev->Record(); });
     }
 
-    void SetPriority(int priority) override { priority_ = priority; }
-
    private:
     const gpu::CudaLoader* loader_ = nullptr;
     gpu::CUstream stream_ = nullptr;
     bool timing_enabled_ = false;
     bool owns_stream_ = false;
-    int priority_ = 0;
     std::vector<std::shared_ptr<Event>> deps_;
     ProfilingState* profiling_ = nullptr;
     int device_index_ = 0;
@@ -737,10 +734,6 @@ StatusOr<uint64_t> CudaBackend::ElapsedNs(
                               gpu::CudaErrorString(err, &loader_));
     }
     return static_cast<uint64_t>(ms * 1e6f);
-}
-
-void CudaBackend::SetDefaultPriority(int priority) {
-    default_priority_ = priority;
 }
 
 void CudaBackend::SetDeterministic(bool deterministic) {

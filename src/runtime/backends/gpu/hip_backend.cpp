@@ -352,14 +352,11 @@ class HipStream final : public Stream {
         Submit([ev]() { ev->Record(); });
     }
 
-    void SetPriority(int priority) override { priority_ = priority; }
-
    private:
     const gpu::HipLoader* loader_ = nullptr;
     gpu::hipStream_t stream_ = nullptr;
     bool timing_enabled_ = false;
     bool owns_stream_ = false;
-    int priority_ = 0;
     std::vector<std::shared_ptr<Event>> deps_;
     ProfilingState* profiling_ = nullptr;
     int device_index_ = 0;
@@ -719,10 +716,6 @@ StatusOr<uint64_t> HipBackend::ElapsedNs(
                              gpu::HipErrorString(err, &loader_));
     }
     return static_cast<uint64_t>(ms * 1e6f);
-}
-
-void HipBackend::SetDefaultPriority(int priority) {
-    default_priority_ = priority;
 }
 
 void HipBackend::SetDeterministic(bool deterministic) {

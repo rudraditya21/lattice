@@ -423,13 +423,10 @@ class OpenCLStream final : public Stream {
             return;
         Submit([ev]() { ev->Record(); });
     }
-    void SetPriority(int priority) override { priority_ = priority; }
-
    private:
     const OpenCLLoader* loader_ = nullptr;
     cl_command_queue queue_ = nullptr;
     bool owns_queue_ = false;
-    int priority_ = 0;
     std::vector<std::shared_ptr<Event>> deps_;
     ProfilingState* profiling_ = nullptr;
     int device_index_ = -1;
@@ -845,10 +842,6 @@ StatusOr<uint64_t> OpenCLBackend::ElapsedNs(
         return Status::Invalid("OpenCL event timestamps invalid");
     }
     return static_cast<uint64_t>(end_time - start_time);
-}
-
-void OpenCLBackend::SetDefaultPriority(int priority) {
-    default_priority_ = priority;
 }
 
 void OpenCLBackend::SetDeterministic(bool deterministic) {
