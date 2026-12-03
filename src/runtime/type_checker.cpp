@@ -86,53 +86,8 @@ bool IsComplexKind(DType t) {
 }
 
 std::string DTypeName(DType t) {
-    switch (t) {
-        case DType::kBool:
-            return "bool";
-        case DType::kI8:
-            return "i8";
-        case DType::kI16:
-            return "i16";
-        case DType::kI32:
-            return "i32";
-        case DType::kI64:
-            return "i64";
-        case DType::kU8:
-            return "u8";
-        case DType::kU16:
-            return "u16";
-        case DType::kU32:
-            return "u32";
-        case DType::kU64:
-            return "u64";
-        case DType::kF16:
-            return "f16";
-        case DType::kBF16:
-            return "bfloat16";
-        case DType::kF32:
-            return "f32";
-        case DType::kF64:
-            return "f64";
-        case DType::kC64:
-            return "complex64";
-        case DType::kC128:
-            return "complex128";
-        case DType::kString:
-            return "string";
-        case DType::kDecimal:
-            return "decimal";
-        case DType::kRational:
-            return "rational";
-        case DType::kFunction:
-            return "function";
-        case DType::kTensor:
-            return "tensor";
-        case DType::kTuple:
-            return "tuple";
-        case DType::kRecord:
-            return "record";
-    }
-    return "unknown";
+    const std::string name = DTypeToString(t);
+    return name.empty() ? "unknown" : name;
 }
 
 std::string TypeNameStr(const Type& t) {
@@ -623,29 +578,17 @@ std::optional<Type> TypeChecker::TypeOf(const parser::Expression* expr) {
                 return tensor_type(TensorKind::kDense, elem);
             }
             if (call->callee == "fft1d") {
-                Type t;
-                t.kind = DType::kTuple;
-                t.tuple_elems = {DType::kTensor, DType::kTensor};
-                return t;
+                return Type::Tuple({DType::kTensor, DType::kTensor});
             }
             if (call->callee == "lu" || call->callee == "qr") {
-                Type t;
-                t.kind = DType::kTuple;
-                t.tuple_elems = {DType::kTensor, DType::kTensor};
-                return t;
+                return Type::Tuple({DType::kTensor, DType::kTensor});
             }
             if (call->callee == "svd") {
-                Type t;
-                t.kind = DType::kTuple;
-                t.tuple_elems = {DType::kTensor, DType::kTensor,
-                                 DType::kTensor};
-                return t;
+                return Type::Tuple(
+                    {DType::kTensor, DType::kTensor, DType::kTensor});
             }
             if (call->callee == "regression") {
-                Type t;
-                t.kind = DType::kTuple;
-                t.tuple_elems = {DType::kF64, DType::kF64};
-                return t;
+                return Type::Tuple({DType::kF64, DType::kF64});
             }
             if (call->callee == "len") {
                 if (!arg_types.empty() && arg_types[0].has_value()) {
