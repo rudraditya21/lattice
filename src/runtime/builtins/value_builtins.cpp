@@ -162,6 +162,17 @@ std::optional<Value> EvaluateValueBuiltin(
         out.tensor.elem_type = st.elem_type;
         return out;
     }
+    auto extract_tuple_i64 = [&](const Value& v, const std::string& what) {
+        if (v.type != DType::kTuple) {
+            throw util::Error(what + " must be a tuple", call_line, call_col);
+        }
+        std::vector<int64_t> out;
+        out.reserve(v.tuple.elements.size());
+        for (const auto& e : v.tuple.elements) {
+            out.push_back(static_cast<int64_t>(e.f64));
+        }
+        return out;
+    };
     if (name == "tensor_sparse_csr") {
         if (args.size() != 4) {
             throw util::Error(
@@ -169,18 +180,6 @@ std::optional<Value> EvaluateValueBuiltin(
                 "indices_tuple, values_tuple)",
                 call_line, call_col);
         }
-        auto extract_tuple_i64 = [&](const Value& v, const std::string& what) {
-            if (v.type != DType::kTuple) {
-                throw util::Error(what + " must be a tuple", call_line,
-                                  call_col);
-            }
-            std::vector<int64_t> out;
-            out.reserve(v.tuple.elements.size());
-            for (const auto& e : v.tuple.elements) {
-                out.push_back(static_cast<int64_t>(e.f64));
-            }
-            return out;
-        };
         auto shape = extract_tuple_i64(args[0], "shape");
         if (shape.size() != 2) {
             throw util::Error("tensor_sparse_csr shape must be length 2",
@@ -218,18 +217,6 @@ std::optional<Value> EvaluateValueBuiltin(
                 "cols_tuple, values_tuple)",
                 call_line, call_col);
         }
-        auto extract_tuple_i64 = [&](const Value& v, const std::string& what) {
-            if (v.type != DType::kTuple) {
-                throw util::Error(what + " must be a tuple", call_line,
-                                  call_col);
-            }
-            std::vector<int64_t> out;
-            out.reserve(v.tuple.elements.size());
-            for (const auto& e : v.tuple.elements) {
-                out.push_back(static_cast<int64_t>(e.f64));
-            }
-            return out;
-        };
         auto shape = extract_tuple_i64(args[0], "shape");
         if (shape.size() != 2) {
             throw util::Error("tensor_sparse_coo shape must be length 2",
@@ -263,18 +250,6 @@ std::optional<Value> EvaluateValueBuiltin(
                 "tensor_ragged expects (row_splits_tuple, values_tuple)",
                 call_line, call_col);
         }
-        auto extract_tuple_i64 = [&](const Value& v, const std::string& what) {
-            if (v.type != DType::kTuple) {
-                throw util::Error(what + " must be a tuple", call_line,
-                                  call_col);
-            }
-            std::vector<int64_t> out;
-            out.reserve(v.tuple.elements.size());
-            for (const auto& e : v.tuple.elements) {
-                out.push_back(static_cast<int64_t>(e.f64));
-            }
-            return out;
-        };
         auto splits = extract_tuple_i64(args[0], "row_splits");
         if (splits.size() < 2) {
             throw util::Error("row_splits must have at least 2 entries",
