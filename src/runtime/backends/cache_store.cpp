@@ -362,12 +362,6 @@ void CacheStore::Invalidate(const CacheKey& key) {
     EnsureLoaded();
     auto it = entries_.find(key.key);
     if (it != entries_.end()) {
-        if (!key.fingerprint.empty() &&
-            it->second.fingerprint != key.fingerprint) {
-            RemoveEntry(key.key);
-            FlushIndex(nullptr);
-            return;
-        }
         RemoveEntry(key.key);
         FlushIndex(nullptr);
         return;
