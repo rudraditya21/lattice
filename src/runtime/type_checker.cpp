@@ -10,45 +10,12 @@ namespace lattice::runtime {
 namespace {
 
 std::optional<Type> LookupDType(const std::string& name) {
-    if (name == "bool")
-        return Type{DType::kBool};
-    if (name == "i8")
-        return Type{DType::kI8};
-    if (name == "i16")
-        return Type{DType::kI16};
-    if (name == "i32")
-        return Type{DType::kI32};
-    if (name == "i64")
-        return Type{DType::kI64};
-    if (name == "u8")
-        return Type{DType::kU8};
-    if (name == "u16")
-        return Type{DType::kU16};
-    if (name == "u32")
-        return Type{DType::kU32};
-    if (name == "u64")
-        return Type{DType::kU64};
-    if (name == "f16")
-        return Type{DType::kF16};
-    if (name == "bfloat16")
-        return Type{DType::kBF16};
-    if (name == "f32")
-        return Type{DType::kF32};
-    if (name == "f64")
-        return Type{DType::kF64};
-    if (name == "complex64")
-        return Type{DType::kC64};
-    if (name == "complex128")
-        return Type{DType::kC128};
-    if (name == "string")
-        return Type{DType::kString};
-    if (name == "decimal")
-        return Type{DType::kDecimal};
-    if (name == "rational")
-        return Type{DType::kRational};
     if (name == "tensor")
         return Type{DType::kTensor};
-    return std::nullopt;
+    auto dtype = ParseScalarDTypeName(name);
+    if (!dtype.has_value())
+        return std::nullopt;
+    return Type{dtype.value()};
 }
 
 bool IsNumericKind(DType t) {

@@ -36,6 +36,7 @@ enum class DType {
 };
 
 std::string DTypeToString(DType type);
+std::optional<DType> ParseScalarDTypeName(const std::string& name);
 
 struct Type {
     DType kind = DType::kBool;

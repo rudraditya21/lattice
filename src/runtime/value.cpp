@@ -3,6 +3,7 @@
 #include <functional>
 #include <iomanip>
 #include <sstream>
+#include <utility>
 
 #include "runtime/decimal.h"
 #include "runtime/tensor_utils.h"
@@ -57,6 +58,34 @@ std::string DTypeToString(DType type) {
             return "record";
     }
     return "";
+}
+
+std::optional<DType> ParseScalarDTypeName(const std::string& name) {
+    static constexpr std::pair<const char*, DType> kScalarTypes[] = {
+        {"bool", DType::kBool},
+        {"i8", DType::kI8},
+        {"i16", DType::kI16},
+        {"i32", DType::kI32},
+        {"i64", DType::kI64},
+        {"u8", DType::kU8},
+        {"u16", DType::kU16},
+        {"u32", DType::kU32},
+        {"u64", DType::kU64},
+        {"f16", DType::kF16},
+        {"bfloat16", DType::kBF16},
+        {"f32", DType::kF32},
+        {"f64", DType::kF64},
+        {"complex64", DType::kC64},
+        {"complex128", DType::kC128},
+        {"string", DType::kString},
+        {"decimal", DType::kDecimal},
+        {"rational", DType::kRational},
+    };
+    for (const auto& [type_name, type] : kScalarTypes) {
+        if (name == type_name)
+            return type;
+    }
+    return std::nullopt;
 }
 
 std::string Value::ToString() const {

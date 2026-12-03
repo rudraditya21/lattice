@@ -357,44 +357,6 @@ int FloatRank(DType t) {
     return 0;
 }
 
-std::optional<DType> LookupDType(const std::string& name) {
-    if (name == "bool")
-        return DType::kBool;
-    if (name == "i8")
-        return DType::kI8;
-    if (name == "i16")
-        return DType::kI16;
-    if (name == "i32")
-        return DType::kI32;
-    if (name == "i64")
-        return DType::kI64;
-    if (name == "u8")
-        return DType::kU8;
-    if (name == "u16")
-        return DType::kU16;
-    if (name == "u32")
-        return DType::kU32;
-    if (name == "u64")
-        return DType::kU64;
-    if (name == "f16")
-        return DType::kF16;
-    if (name == "bfloat16")
-        return DType::kBF16;
-    if (name == "f32")
-        return DType::kF32;
-    if (name == "f64")
-        return DType::kF64;
-    if (name == "complex64")
-        return DType::kC64;
-    if (name == "complex128")
-        return DType::kC128;
-    if (name == "decimal")
-        return DType::kDecimal;
-    if (name == "rational")
-        return DType::kRational;
-    return std::nullopt;
-}
-
 int SignedRank(DType t) {
     if (t == DType::kI64)
         return 4;
@@ -3441,8 +3403,8 @@ Value Evaluator::EvaluateCall(const parser::CallExpression& call) {
                 "cast first argument must be a type name identifier", call.line,
                 call.column);
         }
-        auto dt = LookupDType(type_id->name);
-        if (!dt.has_value()) {
+        auto dt = ParseScalarDTypeName(type_id->name);
+        if (!dt.has_value() || dt.value() == DType::kString) {
             throw util::Error("Unknown cast target type: " + type_id->name,
                               call.line, call.column);
         }
