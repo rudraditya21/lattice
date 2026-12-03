@@ -17,34 +17,31 @@ std::optional<Value> EvaluateValueBuiltin(
     const std::vector<Value>& args = context.args;
     const int call_line = context.line;
     const int call_col = context.column;
-    auto expect_args = [&context](const std::string& func) {
-        context.ExpectArgs(func);
-    };
     if (name == "set_decimal_precision") {
-        expect_args(name);
+        context.ExpectArgs(name);
         int p = static_cast<int>(args[0].f64);
         SetDecimalPrecision(p);
         return Value::Number(0.0);
     }
     if (name == "get_decimal_precision") {
-        expect_args(name);
+        context.ExpectArgs(name);
         return Value::I32(GetDecimalPrecision());
     }
     if (name == "int") {
-        expect_args(name);
+        context.ExpectArgs(name);
         return CastTo(DType::kI64, args[0], call_line, call_col);
     }
     if (name == "float") {
-        expect_args(name);
+        context.ExpectArgs(name);
         return CastTo(DType::kF64, args[0], call_line, call_col);
     }
     if (name == "decimal") {
-        expect_args(name);
+        context.ExpectArgs(name);
         long double v = static_cast<long double>(args[0].f64);
         return Value::Decimal(RoundDecimal(v));
     }
     if (name == "rational") {
-        expect_args(name);
+        context.ExpectArgs(name);
         int64_t num = static_cast<int64_t>(args[0].f64);
         int64_t den = static_cast<int64_t>(args[1].f64);
         if (den == 0) {
@@ -54,7 +51,7 @@ std::optional<Value> EvaluateValueBuiltin(
         return Value::RationalValueNormalized(num, den);
     }
     if (name == "complex") {
-        expect_args(name);
+        context.ExpectArgs(name);
         double re = args[0].f64;
         double im = args[1].f64;
         return Value::Complex128(std::complex<double>(re, im));
@@ -304,7 +301,7 @@ std::optional<Value> EvaluateValueBuiltin(
                                    elem_type);
     }
     if (name == "to_dense") {
-        expect_args(name);
+        context.ExpectArgs(name);
         const Value& v = args[0];
         if (v.type != DType::kTensor) {
             throw util::Error("to_dense expects a tensor", call_line, call_col);
@@ -340,7 +337,7 @@ std::optional<Value> EvaluateValueBuiltin(
                           call_line, call_col);
     }
     if (name == "to_sparse_csr") {
-        expect_args(name);
+        context.ExpectArgs(name);
         const Value& v = args[0];
         if (!IsDenseTensor(v)) {
             throw util::Error("to_sparse_csr expects a dense tensor", call_line,
@@ -372,7 +369,7 @@ std::optional<Value> EvaluateValueBuiltin(
                                       v.tensor.elem_type);
     }
     if (name == "to_sparse_coo") {
-        expect_args(name);
+        context.ExpectArgs(name);
         const Value& v = args[0];
         if (!IsDenseTensor(v)) {
             throw util::Error("to_sparse_coo expects a dense tensor", call_line,

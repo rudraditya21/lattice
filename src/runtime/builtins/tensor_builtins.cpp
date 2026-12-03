@@ -17,11 +17,8 @@ std::optional<Value> EvaluateTensorBuiltin(
     const std::vector<Value>& args = context.args;
     const int call_line = context.line;
     const int call_col = context.column;
-    auto expect_args = [&context](const std::string& func) {
-        context.ExpectArgs(func);
-    };
     if (name == "sum") {
-        expect_args(name);
+        context.ExpectArgs(name);
         const Value& v = args[0];
         if (v.type != DType::kTensor) {
             return Value::F64(v.f64);
@@ -61,7 +58,7 @@ std::optional<Value> EvaluateTensorBuiltin(
                           call_col);
     }
     if (name == "mean") {
-        expect_args(name);
+        context.ExpectArgs(name);
         const Value& v = args[0];
         if (v.type != DType::kTensor) {
             return Value::F64(v.f64);
@@ -105,7 +102,7 @@ std::optional<Value> EvaluateTensorBuiltin(
                           call_col);
     }
     if (name == "var" || name == "std") {
-        expect_args(name);
+        context.ExpectArgs(name);
         const Value& v = args[0];
         if (v.type != DType::kTensor) {
             return Value::F64(0.0);
@@ -184,7 +181,7 @@ std::optional<Value> EvaluateTensorBuiltin(
                           call_col);
     }
     if (name == "len") {
-        expect_args(name);
+        context.ExpectArgs(name);
         const Value& v = args[0];
         if (v.type == DType::kTensor) {
             return Value::I64(v.tensor.size);
@@ -199,7 +196,7 @@ std::optional<Value> EvaluateTensorBuiltin(
                           call_col);
     }
     if (name == "transpose") {
-        expect_args(name);
+        context.ExpectArgs(name);
         const Value& v = args[0];
         if (v.type != DType::kTensor) {
             throw util::Error("transpose expects a tensor", call_line,
@@ -230,7 +227,7 @@ std::optional<Value> EvaluateTensorBuiltin(
         return out;
     }
     if (name == "matmul") {
-        expect_args(name);
+        context.ExpectArgs(name);
         Value lhs = args[0];
         Value rhs = args[1];
         if (lhs.type != DType::kTensor || rhs.type != DType::kTensor) {
@@ -279,7 +276,7 @@ std::optional<Value> EvaluateTensorBuiltin(
         }
     }
     if (name == "conv2d") {
-        expect_args(name);
+        context.ExpectArgs(name);
         Value input = ToDenseTensor(args[0], call_line, call_col);
         Value kernel = ToDenseTensor(args[1], call_line, call_col);
         if (input.type != DType::kTensor || kernel.type != DType::kTensor) {
@@ -326,7 +323,7 @@ std::optional<Value> EvaluateTensorBuiltin(
         return out;
     }
     if (name == "max_pool2d") {
-        expect_args(name);
+        context.ExpectArgs(name);
         Value input = ToDenseTensor(args[0], call_line, call_col);
         if (input.type != DType::kTensor || input.tensor.shape.size() != 2) {
             throw util::Error("max_pool2d expects a 2D tensor", call_line,
@@ -366,7 +363,7 @@ std::optional<Value> EvaluateTensorBuiltin(
         return out;
     }
     if (name == "fft1d") {
-        expect_args(name);
+        context.ExpectArgs(name);
         Value input = ToDenseTensor(args[0], call_line, call_col);
         if (input.type != DType::kTensor || input.tensor.shape.size() != 1) {
             throw util::Error("fft1d expects a 1D tensor", call_line, call_col);
@@ -404,7 +401,7 @@ std::optional<Value> EvaluateTensorBuiltin(
         return Value::Tuple({real_t, imag_t});
     }
     if (name == "solve") {
-        expect_args(name);
+        context.ExpectArgs(name);
         Value A = ToDenseTensor(args[0], call_line, call_col);
         Value B = ToDenseTensor(args[1], call_line, call_col);
         if (A.type != DType::kTensor || B.type != DType::kTensor) {
@@ -536,7 +533,7 @@ std::optional<Value> EvaluateTensorBuiltin(
         return t;
     };
     if (name == "lu") {
-        expect_args(name);
+        context.ExpectArgs(name);
         Value A = ToDenseTensor(args[0], call_line, call_col);
         if (A.type != DType::kTensor || A.tensor.shape.size() != 2 ||
             A.tensor.shape[0] != A.tensor.shape[1]) {
@@ -581,7 +578,7 @@ std::optional<Value> EvaluateTensorBuiltin(
         return Value::Tuple({l_t, u_t});
     }
     if (name == "qr") {
-        expect_args(name);
+        context.ExpectArgs(name);
         Value A = ToDenseTensor(args[0], call_line, call_col);
         if (A.type != DType::kTensor || A.tensor.shape.size() != 2) {
             throw util::Error("qr expects a 2D tensor", call_line, call_col);
@@ -638,7 +635,7 @@ std::optional<Value> EvaluateTensorBuiltin(
         return Value::Tuple({q_t, r_t});
     }
     if (name == "svd") {
-        expect_args(name);
+        context.ExpectArgs(name);
         Value A = ToDenseTensor(args[0], call_line, call_col);
         if (A.type != DType::kTensor || A.tensor.shape.size() != 2) {
             throw util::Error("svd expects a 2D tensor", call_line, call_col);

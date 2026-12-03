@@ -17,11 +17,8 @@ std::optional<Value> EvaluateRecordBuiltin(
     const std::vector<Value>& args = context.args;
     const int call_line = context.line;
     const int call_col = context.column;
-    auto expect_args = [&context](const std::string& func) {
-        context.ExpectArgs(func);
-    };
     if (name == "keys") {
-        expect_args(name);
+        context.ExpectArgs(name);
         const Value& v = args[0];
         if (v.type != DType::kRecord) {
             throw util::Error("keys expects a record", call_line, call_col);
@@ -34,7 +31,7 @@ std::optional<Value> EvaluateRecordBuiltin(
         return Value::Tuple(std::move(elems));
     }
     if (name == "values") {
-        expect_args(name);
+        context.ExpectArgs(name);
         const Value& v = args[0];
         if (v.type != DType::kRecord) {
             throw util::Error("values expects a record", call_line, call_col);
@@ -47,7 +44,7 @@ std::optional<Value> EvaluateRecordBuiltin(
         return Value::Tuple(std::move(elems));
     }
     if (name == "has_key") {
-        expect_args(name);
+        context.ExpectArgs(name);
         const Value& v = args[0];
         const Value& key = args[1];
         if (v.type != DType::kRecord || key.type != DType::kString) {

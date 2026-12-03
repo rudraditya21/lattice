@@ -17,17 +17,10 @@ std::optional<Value> EvaluateScalarMathBuiltin(
     const std::vector<Value>& args = context.args;
     const int call_line = context.line;
     const int call_col = context.column;
-    auto expect_args = [&context](const std::string& func) {
-        context.ExpectArgs(func);
-    };
-    auto ensure_not_tensor = [&context](const Value& value,
-                                        const std::string& func) {
-        context.EnsureNotTensor(value, func);
-    };
     if (name == "pow") {
-        expect_args(name);
-        ensure_not_tensor(args[0], name);
-        ensure_not_tensor(args[1], name);
+        context.ExpectArgs(name);
+        context.EnsureNotTensor(args[0], name);
+        context.EnsureNotTensor(args[1], name);
         if ((args[0].type == DType::kC64 || args[0].type == DType::kC128) ||
             (args[1].type == DType::kC64 || args[1].type == DType::kC128)) {
             std::complex<double> base =
@@ -44,9 +37,9 @@ std::optional<Value> EvaluateScalarMathBuiltin(
         return Value::F64(std::pow(args[0].f64, args[1].f64));
     }
     if (name == "gcd") {
-        expect_args(name);
-        ensure_not_tensor(args[0], name);
-        ensure_not_tensor(args[1], name);
+        context.ExpectArgs(name);
+        context.EnsureNotTensor(args[0], name);
+        context.EnsureNotTensor(args[1], name);
         if (IsComplex(args[0].type) || IsComplex(args[1].type) ||
             IsFloat(args[0].type) || IsFloat(args[1].type) ||
             args[0].type == DType::kDecimal ||
@@ -63,9 +56,9 @@ std::optional<Value> EvaluateScalarMathBuiltin(
         return Value::I64(std::gcd(a, b));
     }
     if (name == "lcm") {
-        expect_args(name);
-        ensure_not_tensor(args[0], name);
-        ensure_not_tensor(args[1], name);
+        context.ExpectArgs(name);
+        context.EnsureNotTensor(args[0], name);
+        context.EnsureNotTensor(args[1], name);
         if (IsComplex(args[0].type) || IsComplex(args[1].type) ||
             IsFloat(args[0].type) || IsFloat(args[1].type) ||
             args[0].type == DType::kDecimal ||
@@ -82,8 +75,8 @@ std::optional<Value> EvaluateScalarMathBuiltin(
         return Value::I64(std::lcm(a, b));
     }
     if (name == "abs") {
-        expect_args(name);
-        ensure_not_tensor(args[0], name);
+        context.ExpectArgs(name);
+        context.EnsureNotTensor(args[0], name);
         switch (args[0].type) {
             case DType::kC64:
             case DType::kC128:
@@ -109,8 +102,8 @@ std::optional<Value> EvaluateScalarMathBuiltin(
         }
     }
     if (name == "sign") {
-        expect_args(name);
-        ensure_not_tensor(args[0], name);
+        context.ExpectArgs(name);
+        context.EnsureNotTensor(args[0], name);
         double v = args[0].f64;
         if (v > 0)
             return Value::I32(1);
@@ -119,9 +112,9 @@ std::optional<Value> EvaluateScalarMathBuiltin(
         return Value::I32(0);
     }
     if (name == "mod") {
-        expect_args(name);
-        ensure_not_tensor(args[0], name);
-        ensure_not_tensor(args[1], name);
+        context.ExpectArgs(name);
+        context.EnsureNotTensor(args[0], name);
+        context.EnsureNotTensor(args[1], name);
         if (args[1].f64 == 0.0) {
             throw util::Error("mod divisor cannot be zero", call_line,
                               call_col);
@@ -147,32 +140,29 @@ std::optional<Value> EvaluateSpecialFunctionBuiltin(
     const std::vector<Value>& args = context.args;
     const int call_line = context.line;
     const int call_col = context.column;
-    auto expect_args = [&context](const std::string& func) {
-        context.ExpectArgs(func);
-    };
     if (name == "gamma") {
-        expect_args(name);
+        context.ExpectArgs(name);
         double x = ScalarF64(args[0], call_line, call_col);
         return Value::F64(std::tgamma(x));
     }
     if (name == "beta") {
-        expect_args(name);
+        context.ExpectArgs(name);
         double a = ScalarF64(args[0], call_line, call_col);
         double b = ScalarF64(args[1], call_line, call_col);
         return Value::F64(std::tgamma(a) * std::tgamma(b) / std::tgamma(a + b));
     }
     if (name == "erf") {
-        expect_args(name);
+        context.ExpectArgs(name);
         double x = ScalarF64(args[0], call_line, call_col);
         return Value::F64(std::erf(x));
     }
     if (name == "erfc") {
-        expect_args(name);
+        context.ExpectArgs(name);
         double x = ScalarF64(args[0], call_line, call_col);
         return Value::F64(std::erfc(x));
     }
     if (name == "igamma") {  // Regularized lower incomplete gamma P(a,x)
-        expect_args(name);
+        context.ExpectArgs(name);
         double a = ScalarF64(args[0], call_line, call_col);
         double x = ScalarF64(args[1], call_line, call_col);
         if (a <= 0 || x < 0) {
@@ -233,42 +223,35 @@ std::optional<Value> EvaluateRoundingBuiltin(
     const std::vector<Value>& args = context.args;
     const int call_line = context.line;
     const int call_col = context.column;
-    auto expect_args = [&context](const std::string& func) {
-        context.ExpectArgs(func);
-    };
-    auto ensure_not_tensor = [&context](const Value& value,
-                                        const std::string& func) {
-        context.EnsureNotTensor(value, func);
-    };
     if (name == "floor") {
-        expect_args(name);
-        ensure_not_tensor(args[0], name);
+        context.ExpectArgs(name);
+        context.EnsureNotTensor(args[0], name);
         if (IsFloat(args[0].type) || args[0].type == DType::kDecimal) {
             return Value::F64(std::floor(args[0].f64));
         }
         return args[0];
     }
     if (name == "ceil") {
-        expect_args(name);
-        ensure_not_tensor(args[0], name);
+        context.ExpectArgs(name);
+        context.EnsureNotTensor(args[0], name);
         if (IsFloat(args[0].type) || args[0].type == DType::kDecimal) {
             return Value::F64(std::ceil(args[0].f64));
         }
         return args[0];
     }
     if (name == "round") {
-        expect_args(name);
-        ensure_not_tensor(args[0], name);
+        context.ExpectArgs(name);
+        context.EnsureNotTensor(args[0], name);
         if (IsFloat(args[0].type) || args[0].type == DType::kDecimal) {
             return Value::F64(std::round(args[0].f64));
         }
         return args[0];
     }
     if (name == "clamp") {
-        expect_args(name);
-        ensure_not_tensor(args[0], name);
-        ensure_not_tensor(args[1], name);
-        ensure_not_tensor(args[2], name);
+        context.ExpectArgs(name);
+        context.EnsureNotTensor(args[0], name);
+        context.EnsureNotTensor(args[1], name);
+        context.EnsureNotTensor(args[2], name);
         DType target = PromoteType(
             PromoteType(args[0].type, args[1].type, call_line, call_col),
             args[2].type, call_line, call_col);
@@ -284,9 +267,9 @@ std::optional<Value> EvaluateRoundingBuiltin(
         return Value::I64(res);
     }
     if (name == "min") {
-        expect_args(name);
-        ensure_not_tensor(args[0], name);
-        ensure_not_tensor(args[1], name);
+        context.ExpectArgs(name);
+        context.EnsureNotTensor(args[0], name);
+        context.EnsureNotTensor(args[1], name);
         DType target =
             PromoteType(args[0].type, args[1].type, call_line, call_col);
         Value v0 = CastTo(target, args[0], call_line, call_col);
@@ -300,9 +283,9 @@ std::optional<Value> EvaluateRoundingBuiltin(
         return Value::I64(res);
     }
     if (name == "max") {
-        expect_args(name);
-        ensure_not_tensor(args[0], name);
-        ensure_not_tensor(args[1], name);
+        context.ExpectArgs(name);
+        context.EnsureNotTensor(args[0], name);
+        context.EnsureNotTensor(args[1], name);
         DType target =
             PromoteType(args[0].type, args[1].type, call_line, call_col);
         Value v0 = CastTo(target, args[0], call_line, call_col);

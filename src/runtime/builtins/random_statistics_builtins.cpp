@@ -17,11 +17,8 @@ std::optional<Value> EvaluateRandomAndStatisticsBuiltin(
     const std::vector<Value>& args = context.args;
     const int call_line = context.line;
     const int call_col = context.column;
-    auto expect_args = [&context](const std::string& func) {
-        context.ExpectArgs(func);
-    };
     if (name == "philox") {
-        expect_args(name);
+        context.ExpectArgs(name);
         uint64_t seed = static_cast<uint64_t>(
             CastTo(DType::kU64, args[0], call_line, call_col).u64);
         uint64_t stream = static_cast<uint64_t>(
@@ -33,7 +30,7 @@ std::optional<Value> EvaluateRandomAndStatisticsBuiltin(
         return Value::F64(out);
     }
     if (name == "threefry") {
-        expect_args(name);
+        context.ExpectArgs(name);
         uint64_t seed = static_cast<uint64_t>(
             CastTo(DType::kU64, args[0], call_line, call_col).u64);
         uint64_t stream = static_cast<uint64_t>(
@@ -45,7 +42,7 @@ std::optional<Value> EvaluateRandomAndStatisticsBuiltin(
         return Value::F64(out);
     }
     if (name == "normal_pdf") {
-        expect_args(name);
+        context.ExpectArgs(name);
         double x = ScalarF64(args[0], call_line, call_col);
         double mu = ScalarF64(args[1], call_line, call_col);
         double sigma = ScalarF64(args[2], call_line, call_col);
@@ -57,7 +54,7 @@ std::optional<Value> EvaluateRandomAndStatisticsBuiltin(
         return Value::F64(coef * std::exp(-0.5 * z * z));
     }
     if (name == "normal_cdf") {
-        expect_args(name);
+        context.ExpectArgs(name);
         double x = ScalarF64(args[0], call_line, call_col);
         double mu = ScalarF64(args[1], call_line, call_col);
         double sigma = ScalarF64(args[2], call_line, call_col);
@@ -68,7 +65,7 @@ std::optional<Value> EvaluateRandomAndStatisticsBuiltin(
         return Value::F64(0.5 * (1.0 + std::erf(z)));
     }
     if (name == "normal_sample") {
-        expect_args(name);
+        context.ExpectArgs(name);
         double mu = ScalarF64(args[0], call_line, call_col);
         double sigma = ScalarF64(args[1], call_line, call_col);
         if (sigma <= 0.0)
@@ -89,7 +86,7 @@ std::optional<Value> EvaluateRandomAndStatisticsBuiltin(
         return Value::F64(mu + sigma * z);
     }
     if (name == "uniform_pdf") {
-        expect_args(name);
+        context.ExpectArgs(name);
         double x = ScalarF64(args[0], call_line, call_col);
         double a = ScalarF64(args[1], call_line, call_col);
         double b = ScalarF64(args[2], call_line, call_col);
@@ -101,7 +98,7 @@ std::optional<Value> EvaluateRandomAndStatisticsBuiltin(
         return Value::F64(1.0 / (b - a));
     }
     if (name == "uniform_cdf") {
-        expect_args(name);
+        context.ExpectArgs(name);
         double x = ScalarF64(args[0], call_line, call_col);
         double a = ScalarF64(args[1], call_line, call_col);
         double b = ScalarF64(args[2], call_line, call_col);
@@ -115,7 +112,7 @@ std::optional<Value> EvaluateRandomAndStatisticsBuiltin(
         return Value::F64((x - a) / (b - a));
     }
     if (name == "uniform_sample") {
-        expect_args(name);
+        context.ExpectArgs(name);
         double a = ScalarF64(args[0], call_line, call_col);
         double b = ScalarF64(args[1], call_line, call_col);
         if (!(a < b))
@@ -130,7 +127,7 @@ std::optional<Value> EvaluateRandomAndStatisticsBuiltin(
         return Value::F64(a + (b - a) * u);
     }
     if (name == "exponential_pdf") {
-        expect_args(name);
+        context.ExpectArgs(name);
         double x = ScalarF64(args[0], call_line, call_col);
         double lambda = ScalarF64(args[1], call_line, call_col);
         if (lambda <= 0)
@@ -142,7 +139,7 @@ std::optional<Value> EvaluateRandomAndStatisticsBuiltin(
         return Value::F64(lambda * std::exp(-lambda * x));
     }
     if (name == "exponential_cdf") {
-        expect_args(name);
+        context.ExpectArgs(name);
         double x = ScalarF64(args[0], call_line, call_col);
         double lambda = ScalarF64(args[1], call_line, call_col);
         if (lambda <= 0)
@@ -154,7 +151,7 @@ std::optional<Value> EvaluateRandomAndStatisticsBuiltin(
         return Value::F64(1.0 - std::exp(-lambda * x));
     }
     if (name == "exponential_sample") {
-        expect_args(name);
+        context.ExpectArgs(name);
         double lambda = ScalarF64(args[0], call_line, call_col);
         if (lambda <= 0)
             throw util::Error("exponential_sample lambda must be > 0",
@@ -169,7 +166,7 @@ std::optional<Value> EvaluateRandomAndStatisticsBuiltin(
         return Value::F64(-std::log(u) / lambda);
     }
     if (name == "poisson_pmf") {
-        expect_args(name);
+        context.ExpectArgs(name);
         double k = ScalarF64(args[0], call_line, call_col);
         double lambda = ScalarF64(args[1], call_line, call_col);
         if (lambda <= 0)
@@ -184,7 +181,7 @@ std::optional<Value> EvaluateRandomAndStatisticsBuiltin(
         return Value::F64(pmf);
     }
     if (name == "poisson_sample") {
-        expect_args(name);
+        context.ExpectArgs(name);
         double lambda = ScalarF64(args[0], call_line, call_col);
         if (lambda <= 0)
             throw util::Error("poisson_sample lambda must be > 0", call_line,
@@ -205,7 +202,7 @@ std::optional<Value> EvaluateRandomAndStatisticsBuiltin(
         return Value::I64(k - 1);
     }
     if (name == "binomial_pmf") {
-        expect_args(name);
+        context.ExpectArgs(name);
         double k = ScalarF64(args[0], call_line, call_col);
         double n = ScalarF64(args[1], call_line, call_col);
         double p = ScalarF64(args[2], call_line, call_col);
@@ -226,7 +223,7 @@ std::optional<Value> EvaluateRandomAndStatisticsBuiltin(
         return Value::F64(pmf);
     }
     if (name == "binomial_sample") {
-        expect_args(name);
+        context.ExpectArgs(name);
         double n = ScalarF64(args[0], call_line, call_col);
         double p = ScalarF64(args[1], call_line, call_col);
         if (n < 0 || std::floor(n) != n)
@@ -249,7 +246,7 @@ std::optional<Value> EvaluateRandomAndStatisticsBuiltin(
         return Value::I64(successes);
     }
     if (name == "quantile") {
-        expect_args(name);
+        context.ExpectArgs(name);
         auto data = Tensor1DToVector(args[0], call_line, call_col);
         double q = ScalarF64(args[1], call_line, call_col);
         if (data.empty())
@@ -274,7 +271,7 @@ std::optional<Value> EvaluateRandomAndStatisticsBuiltin(
         return Value::F64(val);
     }
     if (name == "correlation") {
-        expect_args(name);
+        context.ExpectArgs(name);
         auto x = Tensor1DToVector(args[0], call_line, call_col);
         auto y = Tensor1DToVector(args[1], call_line, call_col);
         if (x.size() != y.size() || x.empty()) {
@@ -306,7 +303,7 @@ std::optional<Value> EvaluateRandomAndStatisticsBuiltin(
         return Value::F64(num / den);
     }
     if (name == "regression") {
-        expect_args(name);
+        context.ExpectArgs(name);
         auto x = Tensor1DToVector(args[0], call_line, call_col);
         auto y = Tensor1DToVector(args[1], call_line, call_col);
         if (x.size() != y.size() || x.empty()) {
