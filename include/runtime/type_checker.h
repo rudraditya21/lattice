@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "parser/ast.h"
+#include "runtime/builtin_signatures.h"
 #include "runtime/dtype.h"
 
 namespace lattice::runtime {
@@ -21,11 +22,6 @@ class TypeChecker {
     void Check(parser::Statement* stmt);
 
    private:
-    struct FunSig {
-        std::vector<std::optional<Type>> params;
-        std::optional<Type> ret;
-    };
-
     using Scope = std::unordered_map<std::string, std::optional<Type>>;
 
     std::optional<Type> TypeOf(const parser::Expression* expr);
@@ -39,7 +35,7 @@ class TypeChecker {
     void ExitScope();
 
     std::vector<Scope> scopes_;
-    std::unordered_map<std::string, FunSig> functions_;
+    std::unordered_map<std::string, BuiltinSignature> functions_;
     std::optional<Type> expected_return_;
 };
 

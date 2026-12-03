@@ -19,6 +19,7 @@
 #endif
 
 #include "runtime/decimal.h"
+#include "runtime/builtin_signatures.h"
 #include "runtime/tensor_gpu.h"
 #include "runtime/tensor_utils.h"
 #include "util/error.h"
@@ -1683,6 +1684,21 @@ Value Evaluator::EvaluateCall(const parser::CallExpression& call) {
         args.push_back(Evaluate(*arg));
     }
     const std::string& name = call.callee;
+    int call_line = call.line;
+    int call_col = call.column;
+    auto expect_args = [&](const std::string& func) {
+        const auto& signatures = BuiltinSignatures();
+        auto signature = signatures.find(func);
+        if (signature == signatures.end()) {
+            throw std::logic_error("Missing builtin signature: " + func);
+        }
+        const size_t expected_count = signature->second.params.size();
+        if (args.size() != expected_count) {
+            throw util::Error(
+                func + " expects " + std::to_string(expected_count) + " arguments",
+                call_line, call_col);
+        }
+    };
     auto found = env_->Get(name);
     if (found.has_value() && found->type == DType::kFunction) {
         auto fn = found->function;
@@ -1692,10 +1708,7 @@ Value Evaluator::EvaluateCall(const parser::CallExpression& call) {
         }
         if (fn->body == nullptr) {
             if (name == "print") {
-                if (args.size() != 1) {
-                    throw util::Error("print expects 1 argument", call.line,
-                                      call.column);
-                }
+                expect_args(name);
                 std::cout << args[0].ToString() << "\n";
                 return Value::Number(0.0);
             }
@@ -1748,15 +1761,6 @@ Value Evaluator::EvaluateCall(const parser::CallExpression& call) {
         }
         return Value::Number(0.0);
     }
-    int call_line = call.line;
-    int call_col = call.column;
-    auto expect_args = [&](size_t count, const std::string& func) {
-        if (args.size() != count) {
-            throw util::Error(
-                func + " expects " + std::to_string(count) + " arguments",
-                call_line, call_col);
-        }
-    };
     auto ensure_not_tensor = [&](const Value& v, const std::string& func) {
         if (v.type == DType::kTensor) {
             throw util::Error(func + " does not support tensor arguments",
@@ -1765,30 +1769,30 @@ Value Evaluator::EvaluateCall(const parser::CallExpression& call) {
     };
 
     if (name == "set_decimal_precision") {
-        expect_args(1, name);
+        expect_args(name);
         int p = static_cast<int>(args[0].f64);
         SetDecimalPrecision(p);
         return Value::Number(0.0);
     }
     if (name == "get_decimal_precision") {
-        expect_args(0, name);
+        expect_args(name);
         return Value::I32(GetDecimalPrecision());
     }
     if (name == "int") {
-        expect_args(1, name);
+        expect_args(name);
         return CastTo(DType::kI64, args[0], call_line, call_col);
     }
     if (name == "float") {
-        expect_args(1, name);
+        expect_args(name);
         return CastTo(DType::kF64, args[0], call_line, call_col);
     }
     if (name == "decimal") {
-        expect_args(1, name);
+        expect_args(name);
         long double v = static_cast<long double>(args[0].f64);
         return Value::Decimal(RoundDecimal(v));
     }
     if (name == "rational") {
-        expect_args(2, name);
+        expect_args(name);
         int64_t num = static_cast<int64_t>(args[0].f64);
         int64_t den = static_cast<int64_t>(args[1].f64);
         if (den == 0) {
@@ -1798,7 +1802,7 @@ Value Evaluator::EvaluateCall(const parser::CallExpression& call) {
         return Value::RationalValueNormalized(num, den);
     }
     if (name == "complex") {
-        expect_args(2, name);
+        expect_args(name);
         double re = args[0].f64;
         double im = args[1].f64;
         return Value::Complex128(std::complex<double>(re, im));
@@ -2048,7 +2052,7 @@ Value Evaluator::EvaluateCall(const parser::CallExpression& call) {
                                    elem_type);
     }
     if (name == "to_dense") {
-        expect_args(1, name);
+        expect_args(name);
         const Value& v = args[0];
         if (v.type != DType::kTensor) {
             throw util::Error("to_dense expects a tensor", call_line, call_col);
@@ -2084,7 +2088,7 @@ Value Evaluator::EvaluateCall(const parser::CallExpression& call) {
                           call_line, call_col);
     }
     if (name == "to_sparse_csr") {
-        expect_args(1, name);
+        expect_args(name);
         const Value& v = args[0];
         if (!IsDenseTensor(v)) {
             throw util::Error("to_sparse_csr expects a dense tensor", call_line,
@@ -2116,7 +2120,7 @@ Value Evaluator::EvaluateCall(const parser::CallExpression& call) {
                                       v.tensor.elem_type);
     }
     if (name == "to_sparse_coo") {
-        expect_args(1, name);
+        expect_args(name);
         const Value& v = args[0];
         if (!IsDenseTensor(v)) {
             throw util::Error("to_sparse_coo expects a dense tensor", call_line,
@@ -2146,7 +2150,7 @@ Value Evaluator::EvaluateCall(const parser::CallExpression& call) {
                                       std::move(vals), v.tensor.elem_type);
     }
     if (name == "pow") {
-        expect_args(2, name);
+        expect_args(name);
         ensure_not_tensor(args[0], name);
         ensure_not_tensor(args[1], name);
         if ((args[0].type == DType::kC64 || args[0].type == DType::kC128) ||
@@ -2165,7 +2169,7 @@ Value Evaluator::EvaluateCall(const parser::CallExpression& call) {
         return Value::F64(std::pow(args[0].f64, args[1].f64));
     }
     if (name == "gcd") {
-        expect_args(2, name);
+        expect_args(name);
         ensure_not_tensor(args[0], name);
         ensure_not_tensor(args[1], name);
         if (IsComplex(args[0].type) || IsComplex(args[1].type) ||
@@ -2184,7 +2188,7 @@ Value Evaluator::EvaluateCall(const parser::CallExpression& call) {
         return Value::I64(std::gcd(a, b));
     }
     if (name == "lcm") {
-        expect_args(2, name);
+        expect_args(name);
         ensure_not_tensor(args[0], name);
         ensure_not_tensor(args[1], name);
         if (IsComplex(args[0].type) || IsComplex(args[1].type) ||
@@ -2203,7 +2207,7 @@ Value Evaluator::EvaluateCall(const parser::CallExpression& call) {
         return Value::I64(std::lcm(a, b));
     }
     if (name == "abs") {
-        expect_args(1, name);
+        expect_args(name);
         ensure_not_tensor(args[0], name);
         switch (args[0].type) {
             case DType::kC64:
@@ -2230,7 +2234,7 @@ Value Evaluator::EvaluateCall(const parser::CallExpression& call) {
         }
     }
     if (name == "sign") {
-        expect_args(1, name);
+        expect_args(name);
         ensure_not_tensor(args[0], name);
         double v = args[0].f64;
         if (v > 0)
@@ -2240,7 +2244,7 @@ Value Evaluator::EvaluateCall(const parser::CallExpression& call) {
         return Value::I32(0);
     }
     if (name == "mod") {
-        expect_args(2, name);
+        expect_args(name);
         ensure_not_tensor(args[0], name);
         ensure_not_tensor(args[1], name);
         if (args[1].f64 == 0.0) {
@@ -2260,7 +2264,7 @@ Value Evaluator::EvaluateCall(const parser::CallExpression& call) {
         return Value::F64(std::fmod(args[0].f64, args[1].f64));
     }
     if (name == "sum") {
-        expect_args(1, name);
+        expect_args(name);
         const Value& v = args[0];
         if (v.type != DType::kTensor) {
             return Value::F64(v.f64);
@@ -2300,7 +2304,7 @@ Value Evaluator::EvaluateCall(const parser::CallExpression& call) {
                           call_col);
     }
     if (name == "mean") {
-        expect_args(1, name);
+        expect_args(name);
         const Value& v = args[0];
         if (v.type != DType::kTensor) {
             return Value::F64(v.f64);
@@ -2344,7 +2348,7 @@ Value Evaluator::EvaluateCall(const parser::CallExpression& call) {
                           call_col);
     }
     if (name == "var" || name == "std") {
-        expect_args(1, name);
+        expect_args(name);
         const Value& v = args[0];
         if (v.type != DType::kTensor) {
             return Value::F64(0.0);
@@ -2423,7 +2427,7 @@ Value Evaluator::EvaluateCall(const parser::CallExpression& call) {
                           call_col);
     }
     if (name == "len") {
-        expect_args(1, name);
+        expect_args(name);
         const Value& v = args[0];
         if (v.type == DType::kTensor) {
             return Value::I64(v.tensor.size);
@@ -2438,7 +2442,7 @@ Value Evaluator::EvaluateCall(const parser::CallExpression& call) {
                           call_col);
     }
     if (name == "transpose") {
-        expect_args(1, name);
+        expect_args(name);
         const Value& v = args[0];
         if (v.type != DType::kTensor) {
             throw util::Error("transpose expects a tensor", call_line,
@@ -2469,7 +2473,7 @@ Value Evaluator::EvaluateCall(const parser::CallExpression& call) {
         return out;
     }
     if (name == "matmul") {
-        expect_args(2, name);
+        expect_args(name);
         Value lhs = args[0];
         Value rhs = args[1];
         if (lhs.type != DType::kTensor || rhs.type != DType::kTensor) {
@@ -2518,7 +2522,7 @@ Value Evaluator::EvaluateCall(const parser::CallExpression& call) {
         }
     }
     if (name == "conv2d") {
-        expect_args(2, name);
+        expect_args(name);
         Value input = ToDenseTensor(args[0], call_line, call_col);
         Value kernel = ToDenseTensor(args[1], call_line, call_col);
         if (input.type != DType::kTensor || kernel.type != DType::kTensor) {
@@ -2565,7 +2569,7 @@ Value Evaluator::EvaluateCall(const parser::CallExpression& call) {
         return out;
     }
     if (name == "max_pool2d") {
-        expect_args(3, name);
+        expect_args(name);
         Value input = ToDenseTensor(args[0], call_line, call_col);
         if (input.type != DType::kTensor || input.tensor.shape.size() != 2) {
             throw util::Error("max_pool2d expects a 2D tensor", call_line,
@@ -2605,7 +2609,7 @@ Value Evaluator::EvaluateCall(const parser::CallExpression& call) {
         return out;
     }
     if (name == "fft1d") {
-        expect_args(1, name);
+        expect_args(name);
         Value input = ToDenseTensor(args[0], call_line, call_col);
         if (input.type != DType::kTensor || input.tensor.shape.size() != 1) {
             throw util::Error("fft1d expects a 1D tensor", call_line, call_col);
@@ -2643,7 +2647,7 @@ Value Evaluator::EvaluateCall(const parser::CallExpression& call) {
         return Value::Tuple({real_t, imag_t});
     }
     if (name == "solve") {
-        expect_args(2, name);
+        expect_args(name);
         Value A = ToDenseTensor(args[0], call_line, call_col);
         Value B = ToDenseTensor(args[1], call_line, call_col);
         if (A.type != DType::kTensor || B.type != DType::kTensor) {
@@ -2775,7 +2779,7 @@ Value Evaluator::EvaluateCall(const parser::CallExpression& call) {
         return t;
     };
     if (name == "lu") {
-        expect_args(1, name);
+        expect_args(name);
         Value A = ToDenseTensor(args[0], call_line, call_col);
         if (A.type != DType::kTensor || A.tensor.shape.size() != 2 ||
             A.tensor.shape[0] != A.tensor.shape[1]) {
@@ -2820,7 +2824,7 @@ Value Evaluator::EvaluateCall(const parser::CallExpression& call) {
         return Value::Tuple({l_t, u_t});
     }
     if (name == "qr") {
-        expect_args(1, name);
+        expect_args(name);
         Value A = ToDenseTensor(args[0], call_line, call_col);
         if (A.type != DType::kTensor || A.tensor.shape.size() != 2) {
             throw util::Error("qr expects a 2D tensor", call_line, call_col);
@@ -2877,7 +2881,7 @@ Value Evaluator::EvaluateCall(const parser::CallExpression& call) {
         return Value::Tuple({q_t, r_t});
     }
     if (name == "svd") {
-        expect_args(1, name);
+        expect_args(name);
         Value A = ToDenseTensor(args[0], call_line, call_col);
         if (A.type != DType::kTensor || A.tensor.shape.size() != 2) {
             throw util::Error("svd expects a 2D tensor", call_line, call_col);
@@ -2946,28 +2950,28 @@ Value Evaluator::EvaluateCall(const parser::CallExpression& call) {
         return Value::Tuple({u_t, s_t, v_t});
     }
     if (name == "gamma") {
-        expect_args(1, name);
+        expect_args(name);
         double x = ScalarF64(args[0], call_line, call_col);
         return Value::F64(std::tgamma(x));
     }
     if (name == "beta") {
-        expect_args(2, name);
+        expect_args(name);
         double a = ScalarF64(args[0], call_line, call_col);
         double b = ScalarF64(args[1], call_line, call_col);
         return Value::F64(std::tgamma(a) * std::tgamma(b) / std::tgamma(a + b));
     }
     if (name == "erf") {
-        expect_args(1, name);
+        expect_args(name);
         double x = ScalarF64(args[0], call_line, call_col);
         return Value::F64(std::erf(x));
     }
     if (name == "erfc") {
-        expect_args(1, name);
+        expect_args(name);
         double x = ScalarF64(args[0], call_line, call_col);
         return Value::F64(std::erfc(x));
     }
     if (name == "igamma") {  // Regularized lower incomplete gamma P(a,x)
-        expect_args(2, name);
+        expect_args(name);
         double a = ScalarF64(args[0], call_line, call_col);
         double x = ScalarF64(args[1], call_line, call_col);
         if (a <= 0 || x < 0) {
@@ -3020,7 +3024,7 @@ Value Evaluator::EvaluateCall(const parser::CallExpression& call) {
         return Value::F64(result);
     }
     if (name == "philox") {
-        expect_args(3, name);
+        expect_args(name);
         uint64_t seed = static_cast<uint64_t>(
             CastTo(DType::kU64, args[0], call_line, call_col).u64);
         uint64_t stream = static_cast<uint64_t>(
@@ -3032,7 +3036,7 @@ Value Evaluator::EvaluateCall(const parser::CallExpression& call) {
         return Value::F64(out);
     }
     if (name == "threefry") {
-        expect_args(3, name);
+        expect_args(name);
         uint64_t seed = static_cast<uint64_t>(
             CastTo(DType::kU64, args[0], call_line, call_col).u64);
         uint64_t stream = static_cast<uint64_t>(
@@ -3044,7 +3048,7 @@ Value Evaluator::EvaluateCall(const parser::CallExpression& call) {
         return Value::F64(out);
     }
     if (name == "normal_pdf") {
-        expect_args(3, name);
+        expect_args(name);
         double x = ScalarF64(args[0], call_line, call_col);
         double mu = ScalarF64(args[1], call_line, call_col);
         double sigma = ScalarF64(args[2], call_line, call_col);
@@ -3056,7 +3060,7 @@ Value Evaluator::EvaluateCall(const parser::CallExpression& call) {
         return Value::F64(coef * std::exp(-0.5 * z * z));
     }
     if (name == "normal_cdf") {
-        expect_args(3, name);
+        expect_args(name);
         double x = ScalarF64(args[0], call_line, call_col);
         double mu = ScalarF64(args[1], call_line, call_col);
         double sigma = ScalarF64(args[2], call_line, call_col);
@@ -3067,7 +3071,7 @@ Value Evaluator::EvaluateCall(const parser::CallExpression& call) {
         return Value::F64(0.5 * (1.0 + std::erf(z)));
     }
     if (name == "normal_sample") {
-        expect_args(5, name);
+        expect_args(name);
         double mu = ScalarF64(args[0], call_line, call_col);
         double sigma = ScalarF64(args[1], call_line, call_col);
         if (sigma <= 0.0)
@@ -3088,7 +3092,7 @@ Value Evaluator::EvaluateCall(const parser::CallExpression& call) {
         return Value::F64(mu + sigma * z);
     }
     if (name == "uniform_pdf") {
-        expect_args(3, name);
+        expect_args(name);
         double x = ScalarF64(args[0], call_line, call_col);
         double a = ScalarF64(args[1], call_line, call_col);
         double b = ScalarF64(args[2], call_line, call_col);
@@ -3100,7 +3104,7 @@ Value Evaluator::EvaluateCall(const parser::CallExpression& call) {
         return Value::F64(1.0 / (b - a));
     }
     if (name == "uniform_cdf") {
-        expect_args(3, name);
+        expect_args(name);
         double x = ScalarF64(args[0], call_line, call_col);
         double a = ScalarF64(args[1], call_line, call_col);
         double b = ScalarF64(args[2], call_line, call_col);
@@ -3114,7 +3118,7 @@ Value Evaluator::EvaluateCall(const parser::CallExpression& call) {
         return Value::F64((x - a) / (b - a));
     }
     if (name == "uniform_sample") {
-        expect_args(4, name);
+        expect_args(name);
         double a = ScalarF64(args[0], call_line, call_col);
         double b = ScalarF64(args[1], call_line, call_col);
         if (!(a < b))
@@ -3129,7 +3133,7 @@ Value Evaluator::EvaluateCall(const parser::CallExpression& call) {
         return Value::F64(a + (b - a) * u);
     }
     if (name == "exponential_pdf") {
-        expect_args(2, name);
+        expect_args(name);
         double x = ScalarF64(args[0], call_line, call_col);
         double lambda = ScalarF64(args[1], call_line, call_col);
         if (lambda <= 0)
@@ -3141,7 +3145,7 @@ Value Evaluator::EvaluateCall(const parser::CallExpression& call) {
         return Value::F64(lambda * std::exp(-lambda * x));
     }
     if (name == "exponential_cdf") {
-        expect_args(2, name);
+        expect_args(name);
         double x = ScalarF64(args[0], call_line, call_col);
         double lambda = ScalarF64(args[1], call_line, call_col);
         if (lambda <= 0)
@@ -3153,7 +3157,7 @@ Value Evaluator::EvaluateCall(const parser::CallExpression& call) {
         return Value::F64(1.0 - std::exp(-lambda * x));
     }
     if (name == "exponential_sample") {
-        expect_args(3, name);
+        expect_args(name);
         double lambda = ScalarF64(args[0], call_line, call_col);
         if (lambda <= 0)
             throw util::Error("exponential_sample lambda must be > 0",
@@ -3168,7 +3172,7 @@ Value Evaluator::EvaluateCall(const parser::CallExpression& call) {
         return Value::F64(-std::log(u) / lambda);
     }
     if (name == "poisson_pmf") {
-        expect_args(2, name);
+        expect_args(name);
         double k = ScalarF64(args[0], call_line, call_col);
         double lambda = ScalarF64(args[1], call_line, call_col);
         if (lambda <= 0)
@@ -3183,7 +3187,7 @@ Value Evaluator::EvaluateCall(const parser::CallExpression& call) {
         return Value::F64(pmf);
     }
     if (name == "poisson_sample") {
-        expect_args(3, name);
+        expect_args(name);
         double lambda = ScalarF64(args[0], call_line, call_col);
         if (lambda <= 0)
             throw util::Error("poisson_sample lambda must be > 0", call_line,
@@ -3204,7 +3208,7 @@ Value Evaluator::EvaluateCall(const parser::CallExpression& call) {
         return Value::I64(k - 1);
     }
     if (name == "binomial_pmf") {
-        expect_args(3, name);
+        expect_args(name);
         double k = ScalarF64(args[0], call_line, call_col);
         double n = ScalarF64(args[1], call_line, call_col);
         double p = ScalarF64(args[2], call_line, call_col);
@@ -3225,7 +3229,7 @@ Value Evaluator::EvaluateCall(const parser::CallExpression& call) {
         return Value::F64(pmf);
     }
     if (name == "binomial_sample") {
-        expect_args(4, name);
+        expect_args(name);
         double n = ScalarF64(args[0], call_line, call_col);
         double p = ScalarF64(args[1], call_line, call_col);
         if (n < 0 || std::floor(n) != n)
@@ -3248,7 +3252,7 @@ Value Evaluator::EvaluateCall(const parser::CallExpression& call) {
         return Value::I64(successes);
     }
     if (name == "quantile") {
-        expect_args(2, name);
+        expect_args(name);
         auto data = Tensor1DToVector(args[0], call_line, call_col);
         double q = ScalarF64(args[1], call_line, call_col);
         if (data.empty())
@@ -3273,7 +3277,7 @@ Value Evaluator::EvaluateCall(const parser::CallExpression& call) {
         return Value::F64(val);
     }
     if (name == "correlation") {
-        expect_args(2, name);
+        expect_args(name);
         auto x = Tensor1DToVector(args[0], call_line, call_col);
         auto y = Tensor1DToVector(args[1], call_line, call_col);
         if (x.size() != y.size() || x.empty()) {
@@ -3305,7 +3309,7 @@ Value Evaluator::EvaluateCall(const parser::CallExpression& call) {
         return Value::F64(num / den);
     }
     if (name == "regression") {
-        expect_args(2, name);
+        expect_args(name);
         auto x = Tensor1DToVector(args[0], call_line, call_col);
         auto y = Tensor1DToVector(args[1], call_line, call_col);
         if (x.size() != y.size() || x.empty()) {
@@ -3336,7 +3340,7 @@ Value Evaluator::EvaluateCall(const parser::CallExpression& call) {
         return Value::Tuple({Value::F64(slope), Value::F64(intercept)});
     }
     if (name == "keys") {
-        expect_args(1, name);
+        expect_args(name);
         const Value& v = args[0];
         if (v.type != DType::kRecord) {
             throw util::Error("keys expects a record", call_line, call_col);
@@ -3349,7 +3353,7 @@ Value Evaluator::EvaluateCall(const parser::CallExpression& call) {
         return Value::Tuple(std::move(elems));
     }
     if (name == "values") {
-        expect_args(1, name);
+        expect_args(name);
         const Value& v = args[0];
         if (v.type != DType::kRecord) {
             throw util::Error("values expects a record", call_line, call_col);
@@ -3362,7 +3366,7 @@ Value Evaluator::EvaluateCall(const parser::CallExpression& call) {
         return Value::Tuple(std::move(elems));
     }
     if (name == "has_key") {
-        expect_args(2, name);
+        expect_args(name);
         const Value& v = args[0];
         const Value& key = args[1];
         if (v.type != DType::kRecord || key.type != DType::kString) {
@@ -3373,7 +3377,7 @@ Value Evaluator::EvaluateCall(const parser::CallExpression& call) {
                            v.record.index.end());
     }
     if (name == "floor") {
-        expect_args(1, name);
+        expect_args(name);
         ensure_not_tensor(args[0], name);
         if (IsFloat(args[0].type) || args[0].type == DType::kDecimal) {
             return Value::F64(std::floor(args[0].f64));
@@ -3381,7 +3385,7 @@ Value Evaluator::EvaluateCall(const parser::CallExpression& call) {
         return args[0];
     }
     if (name == "ceil") {
-        expect_args(1, name);
+        expect_args(name);
         ensure_not_tensor(args[0], name);
         if (IsFloat(args[0].type) || args[0].type == DType::kDecimal) {
             return Value::F64(std::ceil(args[0].f64));
@@ -3389,7 +3393,7 @@ Value Evaluator::EvaluateCall(const parser::CallExpression& call) {
         return args[0];
     }
     if (name == "round") {
-        expect_args(1, name);
+        expect_args(name);
         ensure_not_tensor(args[0], name);
         if (IsFloat(args[0].type) || args[0].type == DType::kDecimal) {
             return Value::F64(std::round(args[0].f64));
@@ -3397,7 +3401,7 @@ Value Evaluator::EvaluateCall(const parser::CallExpression& call) {
         return args[0];
     }
     if (name == "clamp") {
-        expect_args(3, name);
+        expect_args(name);
         ensure_not_tensor(args[0], name);
         ensure_not_tensor(args[1], name);
         ensure_not_tensor(args[2], name);
@@ -3416,7 +3420,7 @@ Value Evaluator::EvaluateCall(const parser::CallExpression& call) {
         return Value::I64(res);
     }
     if (name == "min") {
-        expect_args(2, name);
+        expect_args(name);
         ensure_not_tensor(args[0], name);
         ensure_not_tensor(args[1], name);
         DType target =
@@ -3432,7 +3436,7 @@ Value Evaluator::EvaluateCall(const parser::CallExpression& call) {
         return Value::I64(res);
     }
     if (name == "max") {
-        expect_args(2, name);
+        expect_args(name);
         ensure_not_tensor(args[0], name);
         ensure_not_tensor(args[1], name);
         DType target =

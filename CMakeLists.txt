@@ -11,6 +11,7 @@ set(LATTICE_SOURCES
     src/parser/parser.cpp
     src/repl/repl.cpp
     src/runtime/ops.cpp
+    src/runtime/builtin_signatures.cpp
     src/runtime/value.cpp
     src/runtime/tensor_gpu.cpp
     src/runtime/tensor_utils.cpp

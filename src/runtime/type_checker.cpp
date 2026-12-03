@@ -242,131 +242,7 @@ bool IsAssignableType(const Type& from, const Type& to) {
 
 }  // namespace
 
-TypeChecker::TypeChecker() {
-    EnterScope();
-    // Minimal builtin signatures to allow checking common calls.
-    functions_["print"] = FunSig{{std::nullopt}, std::nullopt};
-    functions_["pow"] = FunSig{{std::nullopt, std::nullopt}, Type{DType::kF64}};
-    functions_["gcd"] = FunSig{{std::nullopt, std::nullopt}, Type{DType::kI64}};
-    functions_["lcm"] = FunSig{{std::nullopt, std::nullopt}, Type{DType::kI64}};
-    functions_["abs"] = FunSig{{std::nullopt}, std::nullopt};
-    functions_["sign"] = FunSig{{std::nullopt}, std::nullopt};
-    functions_["mod"] = FunSig{{std::nullopt, std::nullopt}, std::nullopt};
-    functions_["floor"] = FunSig{{std::nullopt}, std::nullopt};
-    functions_["ceil"] = FunSig{{std::nullopt}, std::nullopt};
-    functions_["round"] = FunSig{{std::nullopt}, std::nullopt};
-    functions_["clamp"] =
-        FunSig{{std::nullopt, std::nullopt, std::nullopt}, std::nullopt};
-    functions_["min"] = FunSig{{std::nullopt, std::nullopt}, std::nullopt};
-    functions_["max"] = FunSig{{std::nullopt, std::nullopt}, std::nullopt};
-    functions_["set_decimal_precision"] =
-        FunSig{{Type{DType::kI32}}, std::nullopt};
-    functions_["get_decimal_precision"] = FunSig{{}, Type{DType::kI32}};
-    functions_["int"] = FunSig{{std::nullopt}, Type{DType::kI64}};
-    functions_["float"] = FunSig{{std::nullopt}, Type{DType::kF64}};
-    functions_["decimal"] = FunSig{{std::nullopt}, Type{DType::kDecimal}};
-    functions_["rational"] =
-        FunSig{{std::nullopt, std::nullopt}, Type{DType::kRational}};
-    functions_["complex"] =
-        FunSig{{std::nullopt, std::nullopt}, Type{DType::kC128}};
-    auto tensor_type = [&](TensorKind k,
-                           std::optional<DType> elem = std::nullopt) {
-        return Type::Tensor(k, elem);
-    };
-    functions_["tensor"] =
-        FunSig{{std::nullopt, std::nullopt}, tensor_type(TensorKind::kDense)};
-    functions_["tensor_values"] =
-        FunSig{{std::nullopt}, tensor_type(TensorKind::kDense)};
-    functions_["tensor_sparse_csr"] =
-        FunSig{{std::nullopt, std::nullopt, std::nullopt, std::nullopt},
-               tensor_type(TensorKind::kSparseCSR)};
-    functions_["tensor_sparse_coo"] =
-        FunSig{{std::nullopt, std::nullopt, std::nullopt, std::nullopt},
-               tensor_type(TensorKind::kSparseCOO)};
-    functions_["tensor_ragged"] =
-        FunSig{{std::nullopt, std::nullopt}, tensor_type(TensorKind::kRagged)};
-    functions_["to_dense"] =
-        FunSig{{Type{DType::kTensor}}, tensor_type(TensorKind::kDense)};
-    functions_["to_sparse_csr"] =
-        FunSig{{Type{DType::kTensor}}, tensor_type(TensorKind::kSparseCSR)};
-    functions_["to_sparse_coo"] =
-        FunSig{{Type{DType::kTensor}}, tensor_type(TensorKind::kSparseCOO)};
-    functions_["sum"] = FunSig{{std::nullopt}, std::nullopt};
-    functions_["mean"] = FunSig{{std::nullopt}, std::nullopt};
-    functions_["var"] = FunSig{{std::nullopt}, std::nullopt};
-    functions_["std"] = FunSig{{std::nullopt}, std::nullopt};
-    functions_["transpose"] =
-        FunSig{{Type{DType::kTensor}}, tensor_type(TensorKind::kDense)};
-    functions_["matmul"] = FunSig{{Type{DType::kTensor}, Type{DType::kTensor}},
-                                  tensor_type(TensorKind::kDense)};
-    functions_["solve"] = FunSig{{Type{DType::kTensor}, Type{DType::kTensor}},
-                                 tensor_type(TensorKind::kDense)};
-    functions_["lu"] = FunSig{{Type{DType::kTensor}}, Type{DType::kTuple}};
-    functions_["qr"] = FunSig{{Type{DType::kTensor}}, Type{DType::kTuple}};
-    functions_["svd"] = FunSig{{Type{DType::kTensor}}, Type{DType::kTuple}};
-    functions_["conv2d"] = FunSig{{Type{DType::kTensor}, Type{DType::kTensor}},
-                                  tensor_type(TensorKind::kDense)};
-    functions_["max_pool2d"] =
-        FunSig{{Type{DType::kTensor}, Type{DType::kI64}, Type{DType::kI64}},
-               tensor_type(TensorKind::kDense)};
-    functions_["fft1d"] = FunSig{{Type{DType::kTensor}}, Type{DType::kTuple}};
-    functions_["philox"] =
-        FunSig{{Type{DType::kU64}, Type{DType::kU64}, Type{DType::kU64}},
-               Type{DType::kF64}};
-    functions_["threefry"] =
-        FunSig{{Type{DType::kU64}, Type{DType::kU64}, Type{DType::kU64}},
-               Type{DType::kF64}};
-    functions_["gamma"] = FunSig{{std::nullopt}, Type{DType::kF64}};
-    functions_["beta"] =
-        FunSig{{std::nullopt, std::nullopt}, Type{DType::kF64}};
-    functions_["erf"] = FunSig{{std::nullopt}, Type{DType::kF64}};
-    functions_["erfc"] = FunSig{{std::nullopt}, Type{DType::kF64}};
-    functions_["igamma"] =
-        FunSig{{std::nullopt, std::nullopt}, Type{DType::kF64}};
-    functions_["normal_pdf"] =
-        FunSig{{std::nullopt, std::nullopt, std::nullopt}, Type{DType::kF64}};
-    functions_["normal_cdf"] =
-        FunSig{{std::nullopt, std::nullopt, std::nullopt}, Type{DType::kF64}};
-    functions_["normal_sample"] =
-        FunSig{{std::nullopt, std::nullopt, Type{DType::kU64},
-                Type{DType::kU64}, Type{DType::kU64}},
-               Type{DType::kF64}};
-    functions_["uniform_pdf"] =
-        FunSig{{std::nullopt, std::nullopt, std::nullopt}, Type{DType::kF64}};
-    functions_["uniform_cdf"] =
-        FunSig{{std::nullopt, std::nullopt, std::nullopt}, Type{DType::kF64}};
-    functions_["uniform_sample"] = FunSig{
-        {std::nullopt, std::nullopt, Type{DType::kU64}, Type{DType::kU64}},
-        Type{DType::kF64}};
-    functions_["exponential_pdf"] =
-        FunSig{{std::nullopt, std::nullopt}, Type{DType::kF64}};
-    functions_["exponential_cdf"] =
-        FunSig{{std::nullopt, std::nullopt}, Type{DType::kF64}};
-    functions_["exponential_sample"] =
-        FunSig{{std::nullopt, Type{DType::kU64}, Type{DType::kU64}},
-               Type{DType::kF64}};
-    functions_["poisson_pmf"] =
-        FunSig{{std::nullopt, std::nullopt}, Type{DType::kF64}};
-    functions_["poisson_sample"] =
-        FunSig{{std::nullopt, Type{DType::kU64}, Type{DType::kU64}},
-               Type{DType::kI64}};
-    functions_["binomial_pmf"] =
-        FunSig{{std::nullopt, std::nullopt, std::nullopt}, Type{DType::kF64}};
-    functions_["binomial_sample"] = FunSig{
-        {std::nullopt, std::nullopt, Type{DType::kU64}, Type{DType::kU64}},
-        Type{DType::kI64}};
-    functions_["quantile"] =
-        FunSig{{Type{DType::kTensor}, std::nullopt}, Type{DType::kF64}};
-    functions_["correlation"] =
-        FunSig{{Type{DType::kTensor}, Type{DType::kTensor}}, Type{DType::kF64}};
-    functions_["regression"] = FunSig{
-        {Type{DType::kTensor}, Type{DType::kTensor}}, Type{DType::kTuple}};
-    functions_["len"] = FunSig{{std::nullopt}, Type{DType::kI64}};
-    functions_["keys"] = FunSig{{Type{DType::kRecord}}, Type{DType::kTuple}};
-    functions_["values"] = FunSig{{Type{DType::kRecord}}, Type{DType::kTuple}};
-    functions_["has_key"] = FunSig{{Type{DType::kRecord}, Type{DType::kString}},
-                                   Type{DType::kBool}};
-}
+TypeChecker::TypeChecker() : functions_(BuiltinSignatures()) { EnterScope(); }
 
 void TypeChecker::EnterScope() {
     scopes_.emplace_back();
@@ -875,7 +751,7 @@ void TypeChecker::CheckBlock(const parser::BlockStatement* block) {
 }
 
 void TypeChecker::CheckFunction(parser::FunctionStatement* fn) {
-    FunSig sig;
+    BuiltinSignature sig;
     sig.params.reserve(fn->parameter_types.size());
     for (const auto& ann : fn->parameter_types) {
         if (ann.type && ann.type->dtype) {
