@@ -285,35 +285,6 @@ std::string ValueTypeName(const Value& v) {
     return DTypeToString(v.type);
 }
 
-std::string DeriveTypeName(const Value& v) {
-    if (!v.type_name.empty())
-        return v.type_name;
-    if (v.type == DType::kBool)
-        return "bool";
-    if (v.type == DType::kI32 || v.type == DType::kI64 ||
-        v.type == DType::kU32 || v.type == DType::kU64) {
-        return v.type_name;
-    }
-    if (v.type == DType::kF32 || v.type == DType::kF64) {
-        return v.type_name;
-    }
-    if (v.type == DType::kDecimal || v.type == DType::kRational) {
-        return v.type_name;
-    }
-    {
-        double intpart;
-        if (std::modf(v.f64, &intpart) == 0.0) {
-            // Integral literal: assume i32 if in range.
-            if (v.f64 >= -2147483648.0 && v.f64 <= 2147483647.0) {
-                return "i32";
-            }
-            return "i64";
-        }
-        return "f64";
-    }
-    return "";
-}
-
 Evaluator::Evaluator(std::shared_ptr<Environment> env) : env_(std::move(env)) {}
 
 
