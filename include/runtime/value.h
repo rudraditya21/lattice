@@ -1,13 +1,16 @@
 #ifndef LATTICE_RUNTIME_VALUE_H_
 #define LATTICE_RUNTIME_VALUE_H_
 
+#include <array>
 #include <complex>
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <numeric>
 #include <optional>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include "parser/ast.h"
