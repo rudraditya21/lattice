@@ -14,6 +14,7 @@ set(LATTICE_SOURCES
     src/runtime/numeric_ops.cpp
     src/runtime/evaluator_binary.cpp
     src/runtime/evaluator_statement.cpp
+    src/runtime/evaluator_call.cpp
     src/runtime/builtins/value_builtins.cpp
     src/runtime/builtins/scalar_math_builtins.cpp
     src/runtime/builtins/tensor_builtins.cpp
