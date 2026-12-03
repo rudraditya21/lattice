@@ -1,6 +1,7 @@
 #include "runtime/ops.h"
 
 #include <cctype>
+#include <limits>
 #include <stdexcept>
 #include <utility>
 #include <vector>
@@ -117,10 +118,25 @@ Value Evaluator::EvaluateUnary(const parser::UnaryExpression& expr) {
                 case DType::kBool:
                     return ensure(Value::Bool(!operand.boolean));
                 case DType::kI32:
+                    return ensure(Value::I64(-operand.i64));
                 case DType::kI64:
+                    if (operand.i64 == std::numeric_limits<int64_t>::min()) {
+                        throw util::Error("Integer overflow", expr.line,
+                                          expr.column);
+                    }
                     return ensure(Value::I64(-operand.i64));
                 case DType::kU32:
+                    return ensure(
+                        Value::I64(-static_cast<int64_t>(operand.u64)));
                 case DType::kU64:
+                    if (operand.u64 > (uint64_t{1} << 63)) {
+                        throw util::Error("Integer overflow", expr.line,
+                                          expr.column);
+                    }
+                    if (operand.u64 == (uint64_t{1} << 63)) {
+                        return ensure(Value::I64(
+                            std::numeric_limits<int64_t>::min()));
+                    }
                     return ensure(
                         Value::I64(-static_cast<int64_t>(operand.u64)));
                 case DType::kF32:

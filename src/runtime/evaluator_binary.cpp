@@ -80,6 +80,84 @@ bool IsUnsignedInt(DType t) {
            t == DType::kU64;
 }
 
+int64_t CheckedAdd(int64_t lhs, int64_t rhs, int line, int column) {
+    if ((rhs > 0 && lhs > std::numeric_limits<int64_t>::max() - rhs) ||
+        (rhs < 0 && lhs < std::numeric_limits<int64_t>::min() - rhs)) {
+        throw util::Error("Integer overflow", line, column);
+    }
+    return lhs + rhs;
+}
+
+int64_t CheckedSubtract(int64_t lhs, int64_t rhs, int line, int column) {
+    if ((rhs < 0 && lhs > std::numeric_limits<int64_t>::max() + rhs) ||
+        (rhs > 0 && lhs < std::numeric_limits<int64_t>::min() + rhs)) {
+        throw util::Error("Integer overflow", line, column);
+    }
+    return lhs - rhs;
+}
+
+int64_t CheckedMultiply(int64_t lhs, int64_t rhs, int line, int column) {
+    if (lhs == 0 || rhs == 0) {
+        return 0;
+    }
+    if ((lhs == -1 && rhs == std::numeric_limits<int64_t>::min()) ||
+        (rhs == -1 && lhs == std::numeric_limits<int64_t>::min())) {
+        throw util::Error("Integer overflow", line, column);
+    }
+    if (lhs > 0) {
+        if ((rhs > 0 && lhs > std::numeric_limits<int64_t>::max() / rhs) ||
+            (rhs < 0 && rhs < std::numeric_limits<int64_t>::min() / lhs)) {
+            throw util::Error("Integer overflow", line, column);
+        }
+    } else if ((rhs > 0 && lhs < std::numeric_limits<int64_t>::min() / rhs) ||
+               (rhs < 0 && lhs < std::numeric_limits<int64_t>::max() / rhs)) {
+        throw util::Error("Integer overflow", line, column);
+    }
+    return lhs * rhs;
+}
+
+Value CheckedSignedResult(DType type,
+                          int64_t lhs,
+                          int64_t rhs,
+                          parser::BinaryOp op,
+                          int line,
+                          int column) {
+    int64_t result;
+    switch (op) {
+        case parser::BinaryOp::kAdd:
+            result = CheckedAdd(lhs, rhs, line, column);
+            break;
+        case parser::BinaryOp::kSub:
+            result = CheckedSubtract(lhs, rhs, line, column);
+            break;
+        case parser::BinaryOp::kMul:
+            result = CheckedMultiply(lhs, rhs, line, column);
+            break;
+        default:
+            throw std::runtime_error("Expected integer arithmetic operator");
+    }
+
+    switch (type) {
+        case DType::kI8:
+            if (result < std::numeric_limits<int8_t>::min() ||
+                result > std::numeric_limits<int8_t>::max())
+                throw util::Error("Integer overflow", line, column);
+            return Value::I8(static_cast<int8_t>(result));
+        case DType::kI16:
+            if (result < std::numeric_limits<int16_t>::min() ||
+                result > std::numeric_limits<int16_t>::max())
+                throw util::Error("Integer overflow", line, column);
+            return Value::I16(static_cast<int16_t>(result));
+        case DType::kI32:
+            if (result < std::numeric_limits<int32_t>::min() ||
+                result > std::numeric_limits<int32_t>::max())
+                throw util::Error("Integer overflow", line, column);
+            return Value::I32(static_cast<int32_t>(result));
+        default:
+            return Value::I64(result);
+    }
+}
+
 }  // namespace
 
 Value Evaluator::EvaluateBinary(const parser::BinaryExpression& expr) {
@@ -97,11 +175,11 @@ Value Evaluator::EvaluateBinary(const parser::BinaryExpression& expr) {
                 int32_t rv = static_cast<int32_t>(rhs.i64);
                 switch (expr.op) {
                     case parser::BinaryOp::kAdd:
-                        return ensure(Value::I32(lv + rv));
                     case parser::BinaryOp::kSub:
-                        return ensure(Value::I32(lv - rv));
                     case parser::BinaryOp::kMul:
-                        return ensure(Value::I32(lv * rv));
+                        return ensure(CheckedSignedResult(
+                            DType::kI32, lv, rv, expr.op, expr.line,
+                            expr.column));
                     case parser::BinaryOp::kDiv:
                         if (rv == 0) {
                             throw util::Error("Division by zero", expr.line,
@@ -128,11 +206,11 @@ Value Evaluator::EvaluateBinary(const parser::BinaryExpression& expr) {
                 int64_t rv = rhs.i64;
                 switch (expr.op) {
                     case parser::BinaryOp::kAdd:
-                        return ensure(Value::I64(lv + rv));
                     case parser::BinaryOp::kSub:
-                        return ensure(Value::I64(lv - rv));
                     case parser::BinaryOp::kMul:
-                        return ensure(Value::I64(lv * rv));
+                        return ensure(CheckedSignedResult(
+                            DType::kI64, lv, rv, expr.op, expr.line,
+                            expr.column));
                     case parser::BinaryOp::kDiv:
                         if (rv == 0) {
                             throw util::Error("Division by zero", expr.line,
@@ -569,25 +647,52 @@ Value Evaluator::EvaluateBinary(const parser::BinaryExpression& expr) {
         int64_t rd = rcast.rational.den;
         switch (expr.op) {
             case parser::BinaryOp::kAdd:
-                return simplify(ln * rd + rn * ld, ld * rd);
+                return simplify(
+                    CheckedAdd(CheckedMultiply(ln, rd, expr.line, expr.column),
+                               CheckedMultiply(rn, ld, expr.line, expr.column),
+                               expr.line, expr.column),
+                    CheckedMultiply(ld, rd, expr.line, expr.column));
             case parser::BinaryOp::kSub:
-                return simplify(ln * rd - rn * ld, ld * rd);
+                return simplify(
+                    CheckedSubtract(
+                        CheckedMultiply(ln, rd, expr.line, expr.column),
+                        CheckedMultiply(rn, ld, expr.line, expr.column),
+                        expr.line, expr.column),
+                    CheckedMultiply(ld, rd, expr.line, expr.column));
             case parser::BinaryOp::kMul:
-                return simplify(ln * rn, ld * rd);
+                return simplify(CheckedMultiply(ln, rn, expr.line, expr.column),
+                                CheckedMultiply(ld, rd, expr.line, expr.column));
             case parser::BinaryOp::kDiv:
-                return simplify(ln * rd, ld * rn);
+                return simplify(CheckedMultiply(ln, rd, expr.line, expr.column),
+                                CheckedMultiply(ld, rn, expr.line, expr.column));
             case parser::BinaryOp::kEq:
-                return Value::Bool(ln * rd == rn * ld);
             case parser::BinaryOp::kNe:
-                return Value::Bool(ln * rd != rn * ld);
             case parser::BinaryOp::kGt:
-                return Value::Bool(ln * rd > rn * ld);
             case parser::BinaryOp::kGe:
-                return Value::Bool(ln * rd >= rn * ld);
             case parser::BinaryOp::kLt:
-                return Value::Bool(ln * rd < rn * ld);
-            case parser::BinaryOp::kLe:
-                return Value::Bool(ln * rd <= rn * ld);
+            case parser::BinaryOp::kLe: {
+                int64_t left =
+                    CheckedMultiply(ln, rd, expr.line, expr.column);
+                int64_t right =
+                    CheckedMultiply(rn, ld, expr.line, expr.column);
+                switch (expr.op) {
+                    case parser::BinaryOp::kEq:
+                        return Value::Bool(left == right);
+                    case parser::BinaryOp::kNe:
+                        return Value::Bool(left != right);
+                    case parser::BinaryOp::kGt:
+                        return Value::Bool(left > right);
+                    case parser::BinaryOp::kGe:
+                        return Value::Bool(left >= right);
+                    case parser::BinaryOp::kLt:
+                        return Value::Bool(left < right);
+                    case parser::BinaryOp::kLe:
+                        return Value::Bool(left <= right);
+                    default:
+                        break;
+                }
+                break;
+            }
         }
     }
 
@@ -731,47 +836,10 @@ Value Evaluator::EvaluateBinary(const parser::BinaryExpression& expr) {
             int64_t rv = rcast.i64;
             switch (expr.op) {
                 case parser::BinaryOp::kAdd:
-                    switch (target) {
-                        case DType::kI8:
-                            return ensure(
-                                Value::I8(static_cast<int8_t>(lv + rv)));
-                        case DType::kI16:
-                            return ensure(
-                                Value::I16(static_cast<int16_t>(lv + rv)));
-                        case DType::kI32:
-                            return ensure(
-                                Value::I32(static_cast<int32_t>(lv + rv)));
-                        default:
-                            return ensure(Value::I64(lv + rv));
-                    }
                 case parser::BinaryOp::kSub:
-                    switch (target) {
-                        case DType::kI8:
-                            return ensure(
-                                Value::I8(static_cast<int8_t>(lv - rv)));
-                        case DType::kI16:
-                            return ensure(
-                                Value::I16(static_cast<int16_t>(lv - rv)));
-                        case DType::kI32:
-                            return ensure(
-                                Value::I32(static_cast<int32_t>(lv - rv)));
-                        default:
-                            return ensure(Value::I64(lv - rv));
-                    }
                 case parser::BinaryOp::kMul:
-                    switch (target) {
-                        case DType::kI8:
-                            return ensure(
-                                Value::I8(static_cast<int8_t>(lv * rv)));
-                        case DType::kI16:
-                            return ensure(
-                                Value::I16(static_cast<int16_t>(lv * rv)));
-                        case DType::kI32:
-                            return ensure(
-                                Value::I32(static_cast<int32_t>(lv * rv)));
-                        default:
-                            return ensure(Value::I64(lv * rv));
-                    }
+                    return ensure(CheckedSignedResult(target, lv, rv, expr.op,
+                                                      expr.line, expr.column));
                 case parser::BinaryOp::kDiv:
                     if (rv == 0) {
                         throw util::Error("Division by zero", expr.line,
