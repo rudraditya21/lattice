@@ -1,12 +1,8 @@
 #include "runtime/ops.h"
 
-#include <algorithm>
 #include <cmath>
 #include <limits>
-#include <optional>
-#include <stdexcept>
 #include <utility>
-#include <vector>
 
 #if defined(LATTICE_USE_ACCELERATE)
 #include <Accelerate/Accelerate.h>
@@ -16,7 +12,6 @@
 
 #include "runtime/decimal.h"
 #include "ops_internal.h"
-#include "runtime/tensor_gpu.h"
 #include "util/error.h"
 
 namespace lattice::runtime {
@@ -72,6 +67,15 @@ bool TryBlasMatmul(const Value& lhs,
 #endif
 }
 
+bool IsBoolTypeName(const std::string& name) {
+    return name == "bool";
+}
+
+bool IsNumericTypeName(const std::string& name) {
+    auto dtype = ParseScalarDTypeName(name);
+    return dtype.has_value() && dtype.value() != DType::kBool &&
+           dtype.value() != DType::kString;
+}
 
 
 }  // namespace
@@ -143,15 +147,6 @@ void EnsureFiniteOrThrow(const Value& v, int line, int column) {
     }
 }
 
-bool IsBoolTypeName(const std::string& name) {
-    return name == "bool";
-}
-
-bool IsNumericTypeName(const std::string& name) {
-    auto dtype = ParseScalarDTypeName(name);
-    return dtype.has_value() && dtype.value() != DType::kBool &&
-           dtype.value() != DType::kString;
-}
 bool ValueMatchesType(const Value& value, const std::string& type_name) {
     if (type_name.empty()) {
         return true;
@@ -185,8 +180,5 @@ std::string ValueTypeName(const Value& v) {
 }
 
 Evaluator::Evaluator(std::shared_ptr<Environment> env) : env_(std::move(env)) {}
-
-
-
 
 }  // namespace lattice::runtime
