@@ -26,6 +26,17 @@ class TypeChecker {
 
     std::optional<Type> TypeOf(const parser::Expression* expr);
     std::optional<Type> TypeOfCall(const parser::CallExpression* call);
+    Type TypeOfTensorBuiltinCall(const parser::CallExpression* call,
+                                const std::vector<std::optional<Type>>& args);
+    std::optional<Type> TypeOfNumericBuiltinCall(
+        const parser::CallExpression* call,
+        const std::vector<std::optional<Type>>& args);
+    std::optional<Type> TypeOfTupleBuiltinCall(
+        const parser::CallExpression* call);
+    std::optional<Type> TypeOfCollectionBuiltinCall(
+        const parser::CallExpression* call,
+        const std::vector<std::optional<Type>>& args,
+        const BuiltinSignature& signature);
     void CheckStatement(parser::Statement* stmt);
     void CheckBlock(const parser::BlockStatement* block);
     void CheckFunction(parser::FunctionStatement* fn);
