@@ -115,10 +115,6 @@ MemoryPoolConfig LoadMemoryPoolConfig(const std::string& prefix,
     if (const char* env = std::getenv(EnvKey(prefix, "SCRUB").c_str())) {
         base.scrub_on_free = IsTrueEnvValue(env);
     }
-    if (const char* env =
-            std::getenv(EnvKey(prefix, "SCRUB_ON_FREE").c_str())) {
-        base.scrub_on_free = IsTrueEnvValue(env);
-    }
     if (const char* env = std::getenv(EnvKey(prefix, "SECURE_SCRUB").c_str())) {
         base.secure_scrub = IsTrueEnvValue(env);
     }
@@ -128,9 +124,6 @@ MemoryPoolConfig LoadMemoryPoolConfig(const std::string& prefix,
     }
     if (const char* env =
             std::getenv(EnvKey(prefix, "ZERO_ON_ALLOC").c_str())) {
-        base.zero_on_alloc = IsTrueEnvValue(env);
-    }
-    if (const char* env = std::getenv(EnvKey(prefix, "ZERO_FILL").c_str())) {
         base.zero_on_alloc = IsTrueEnvValue(env);
     }
     size_t parsed = 0;
