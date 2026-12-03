@@ -356,12 +356,6 @@ class GpuExecutor {
 
         exec_config_ = backend->GetExecutionConfig();
 
-        auto stream_or = backend->CreateStream();
-        if (!stream_or.ok()) {
-            init_status_ = stream_or.status();
-            return init_status_;
-        }
-
         backend_type_ = backend->Type();
         switch (backend_type_) {
             case BackendType::kOpenCL:
