@@ -50,8 +50,6 @@ struct UnaryExpression : public Expression {
         : op(o), operand(std::move(expr)) {}
     UnaryOp op;
     std::unique_ptr<Expression> operand;
-    int line = 0;
-    int column = 0;
 };
 
 /// Binary expression for arithmetic operators.
@@ -63,8 +61,6 @@ struct BinaryExpression : public Expression {
     BinaryOp op;
     std::unique_ptr<Expression> lhs;
     std::unique_ptr<Expression> rhs;
-    int line = 0;
-    int column = 0;
 };
 
 /// Named identifier reference.
@@ -89,18 +85,17 @@ struct CallExpression : public Expression {
         : callee(std::move(callee_name)), args(std::move(arguments)) {}
     std::string callee;
     std::vector<std::unique_ptr<Expression>> args;
-    int line = 0;
-    int column = 0;
 };
 
 struct TupleLiteral : public Expression {
     explicit TupleLiteral(std::vector<std::unique_ptr<Expression>> elems,
                           int l = 0,
                           int c = 0)
-        : elements(std::move(elems)), line(l), column(c) {}
+        : elements(std::move(elems)) {
+        line = l;
+        column = c;
+    }
     std::vector<std::unique_ptr<Expression>> elements;
-    int line = 0;
-    int column = 0;
 };
 
 struct RecordLiteral : public Expression {
@@ -108,10 +103,11 @@ struct RecordLiteral : public Expression {
         std::vector<std::pair<std::string, std::unique_ptr<Expression>>> fs,
         int l = 0,
         int c = 0)
-        : fields(std::move(fs)), line(l), column(c) {}
+        : fields(std::move(fs)) {
+        line = l;
+        column = c;
+    }
     std::vector<std::pair<std::string, std::unique_ptr<Expression>>> fields;
-    int line = 0;
-    int column = 0;
 };
 
 struct IndexExpression : public Expression {
@@ -119,11 +115,12 @@ struct IndexExpression : public Expression {
                     std::unique_ptr<Expression> idx,
                     int l = 0,
                     int c = 0)
-        : object(std::move(o)), index(std::move(idx)), line(l), column(c) {}
+        : object(std::move(o)), index(std::move(idx)) {
+        line = l;
+        column = c;
+    }
     std::unique_ptr<Expression> object;
     std::unique_ptr<Expression> index;
-    int line = 0;
-    int column = 0;
 };
 
 /// Optional type annotation for bindings.
