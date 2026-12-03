@@ -13,7 +13,6 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
-#include <fstream>
 #include <iomanip>
 #include <iostream>
 #include <limits>
@@ -26,6 +25,7 @@
 #include <vector>
 
 #include "runtime/backends/backend_error.h"
+#include "runtime/backends/backend_utils.h"
 #include "runtime/backends/backend_log.h"
 #include "runtime/backends/cache_store.h"
 #include "runtime/backends/device_quirks.h"
@@ -41,6 +41,9 @@
 namespace lattice::runtime {
 
 namespace {
+
+using backend_detail::CapabilityToInt;
+using backend_detail::ReadFile;
 
 Status MetalStatus(StatusCode code,
                    BackendErrorKind kind,
@@ -65,33 +68,6 @@ Status MetalErrorStatus(StatusCode code,
         }
     }
     return st;
-}
-
-int CapabilityToInt(CapabilityStatus status) {
-    switch (status) {
-        case CapabilityStatus::kYes:
-            return 1;
-        case CapabilityStatus::kNo:
-            return 0;
-        default:
-            return -1;
-    }
-}
-
-bool ReadFile(const std::filesystem::path& path,
-              std::string* out,
-              std::string* error) {
-    std::ifstream in(path, std::ios::binary);
-    if (!in) {
-        if (error) {
-            *error = "Failed to open file: " + path.string();
-        }
-        return false;
-    }
-    std::ostringstream ss;
-    ss << in.rdbuf();
-    *out = ss.str();
-    return true;
 }
 
 std::string MetalDeviceInfoJson(const MetalDeviceDesc& desc,

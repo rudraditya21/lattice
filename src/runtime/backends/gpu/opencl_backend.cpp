@@ -8,7 +8,6 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
-#include <fstream>
 #include <future>
 #include <iomanip>
 #include <iostream>
@@ -22,6 +21,7 @@
 #include <vector>
 
 #include "runtime/backends/backend_error.h"
+#include "runtime/backends/backend_utils.h"
 #include "runtime/backends/backend_log.h"
 #include "runtime/backends/cache_store.h"
 #include "runtime/backends/device_quirks.h"
@@ -39,6 +39,9 @@ namespace lattice::runtime {
 
 namespace {
 
+using backend_detail::CapabilityToInt;
+using backend_detail::ReadFile;
+
 using gpu::OpenCLLoader;
 
 constexpr size_t kMaxPlatforms = 16;
@@ -55,33 +58,6 @@ DeviceKind DeviceKindFromType(cl_device_type type) {
     if (type & CL_DEVICE_TYPE_ACCELERATOR)
         return DeviceKind::kAccelerator;
     return DeviceKind::kAny;
-}
-
-int CapabilityToInt(CapabilityStatus status) {
-    switch (status) {
-        case CapabilityStatus::kYes:
-            return 1;
-        case CapabilityStatus::kNo:
-            return 0;
-        default:
-            return -1;
-    }
-}
-
-bool ReadFile(const std::filesystem::path& path,
-              std::string* out,
-              std::string* error) {
-    std::ifstream in(path, std::ios::binary);
-    if (!in) {
-        if (error) {
-            *error = "Failed to open file: " + path.string();
-        }
-        return false;
-    }
-    std::ostringstream ss;
-    ss << in.rdbuf();
-    *out = ss.str();
-    return true;
 }
 
 std::string DeviceTypeString(cl_device_type type) {

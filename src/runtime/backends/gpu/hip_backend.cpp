@@ -7,7 +7,6 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
-#include <fstream>
 #include <iomanip>
 #include <iostream>
 #include <limits>
@@ -20,6 +19,7 @@
 #include <vector>
 
 #include "runtime/backends/backend_error.h"
+#include "runtime/backends/backend_utils.h"
 #include "runtime/backends/backend_log.h"
 #include "runtime/backends/cache_store.h"
 #include "runtime/backends/device_quirks.h"
@@ -37,12 +37,14 @@ namespace lattice::runtime {
 
 namespace {
 
+using backend_detail::CapabilityToInt;
+using backend_detail::ReadFile;
+using backend_detail::SplitOptions;
+
 constexpr int kAttrMaxThreadsPerBlock = 1;
 constexpr int kAttrSharedMemPerBlock = 8;
 constexpr int kAttrClockRate = 13;
 constexpr int kAttrMultiprocessorCount = 16;
-
-int CapabilityToInt(CapabilityStatus status);
 
 std::string FormatHipVersion(int version) {
     if (version <= 0)
@@ -135,62 +137,12 @@ std::string HipDeviceInfoJson(const HipDeviceDesc& desc,
     return out.str();
 }
 
-int CapabilityToInt(CapabilityStatus status) {
-    switch (status) {
-        case CapabilityStatus::kYes:
-            return 1;
-        case CapabilityStatus::kNo:
-            return 0;
-        default:
-            return -1;
-    }
-}
-
-bool ReadFile(const std::filesystem::path& path,
-              std::string* out,
-              std::string* error) {
-    std::ifstream in(path, std::ios::binary);
-    if (!in) {
-        if (error) {
-            *error = "Failed to open file: " + path.string();
-        }
-        return false;
-    }
-    std::ostringstream ss;
-    ss << in.rdbuf();
-    *out = ss.str();
-    return true;
-}
-
 bool IsBinarySource(const std::filesystem::path& path) {
     auto ext = path.extension().string();
     std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) {
         return static_cast<char>(std::tolower(c));
     });
     return ext == ".hsaco" || ext == ".co" || ext == ".bin";
-}
-
-std::vector<std::string> SplitOptions(const std::string& options) {
-    std::vector<std::string> out;
-    std::string current;
-    bool in_quote = false;
-    for (char c : options) {
-        if (c == '"') {
-            in_quote = !in_quote;
-            continue;
-        }
-        if (!in_quote && std::isspace(static_cast<unsigned char>(c))) {
-            if (!current.empty()) {
-                out.push_back(current);
-                current.clear();
-            }
-        } else {
-            current.push_back(c);
-        }
-    }
-    if (!current.empty())
-        out.push_back(current);
-    return out;
 }
 
 bool UseUnifiedPinnedMemory() {
