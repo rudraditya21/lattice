@@ -7,7 +7,6 @@
 #include <limits>
 #include <optional>
 #include <stdexcept>
-#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -310,11 +309,9 @@ bool IsBoolTypeName(const std::string& name) {
 }
 
 bool IsNumericTypeName(const std::string& name) {
-    static const std::unordered_set<std::string> kNumeric = {
-        "i8",        "i16",        "i32",     "i64",     "u8",  "u16",
-        "u32",       "u64",        "f16",     "f32",     "f64", "bfloat16",
-        "complex64", "complex128", "decimal", "rational"};
-    return kNumeric.find(name) != kNumeric.end();
+    auto dtype = ParseScalarDTypeName(name);
+    return dtype.has_value() && dtype.value() != DType::kBool &&
+           dtype.value() != DType::kString;
 }
 bool ValueMatchesType(const Value& value, const std::string& type_name) {
     if (type_name.empty()) {
