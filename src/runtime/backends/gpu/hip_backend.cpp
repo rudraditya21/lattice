@@ -24,6 +24,7 @@
 #include "runtime/backends/cache_store.h"
 #include "runtime/backends/device_quirks.h"
 #include "runtime/backends/device_selector.h"
+#include "runtime/backends/env_utils.h"
 #include "runtime/backends/execution_config.h"
 #include "runtime/backends/hip_abi.h"
 #include "runtime/backends/kernel_build.h"
@@ -190,16 +191,6 @@ std::vector<std::string> SplitOptions(const std::string& options) {
     if (!current.empty())
         out.push_back(current);
     return out;
-}
-
-bool IsTrueEnvValue(const char* value) {
-    if (!value)
-        return false;
-    std::string v(value);
-    std::transform(v.begin(), v.end(), v.begin(), [](unsigned char c) {
-        return static_cast<char>(std::tolower(c));
-    });
-    return v == "1" || v == "true" || v == "yes" || v == "on";
 }
 
 bool UseUnifiedPinnedMemory() {

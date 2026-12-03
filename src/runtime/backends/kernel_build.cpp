@@ -8,6 +8,8 @@
 #include <cstring>
 #include <sstream>
 
+#include "runtime/backends/env_utils.h"
+
 namespace lattice::runtime {
 
 namespace {
@@ -47,16 +49,6 @@ std::string GetEnvString(const char* key) {
     if (!env || env[0] == '\0')
         return "";
     return std::string(env);
-}
-
-bool IsTrueEnvValue(const char* value) {
-    if (!value)
-        return false;
-    std::string v(value);
-    std::transform(v.begin(), v.end(), v.begin(), [](unsigned char c) {
-        return static_cast<char>(std::tolower(c));
-    });
-    return v == "1" || v == "true" || v == "yes" || v == "on";
 }
 
 constexpr std::array<uint32_t, 64> kSha256K = {

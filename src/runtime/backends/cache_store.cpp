@@ -8,6 +8,8 @@
 #include <sstream>
 #include <vector>
 
+#include "runtime/backends/env_utils.h"
+
 namespace lattice::runtime {
 
 namespace {
@@ -21,16 +23,6 @@ uint64_t NowSeconds() {
     const auto now = std::chrono::system_clock::now().time_since_epoch();
     return static_cast<uint64_t>(
         std::chrono::duration_cast<std::chrono::seconds>(now).count());
-}
-
-bool IsTrueEnvValue(const char* value) {
-    if (!value)
-        return false;
-    std::string v(value);
-    std::transform(v.begin(), v.end(), v.begin(), [](unsigned char c) {
-        return static_cast<char>(std::tolower(c));
-    });
-    return v == "1" || v == "true" || v == "yes" || v == "on";
 }
 
 bool ParseUint64(const char* value, uint64_t* out) {

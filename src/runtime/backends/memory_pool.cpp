@@ -6,19 +6,11 @@
 #include <limits>
 #include <sstream>
 
+#include "runtime/backends/env_utils.h"
+
 namespace lattice::runtime {
 
 namespace {
-
-bool IsTrueEnvValue(const char* value) {
-    if (!value)
-        return false;
-    std::string v(value);
-    std::transform(v.begin(), v.end(), v.begin(), [](unsigned char c) {
-        return static_cast<char>(std::tolower(c));
-    });
-    return v == "1" || v == "true" || v == "yes" || v == "on";
-}
 
 bool ParseSizeValue(const char* value, size_t* out) {
     if (!value || !out)
