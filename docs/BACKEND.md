@@ -1,9 +1,13 @@
-# Backend Guarantees (CPU)
+# CPU Backend Guarantees
+
+This section describes the CPU backend. GPU backends have separate device capabilities and may
+provide accelerated implementations for selected operations. Runtime capability flags are
+backend-specific; an operation available on CPU is not necessarily available on every GPU backend.
 
 - Alignment: allocations are 64-byte aligned by default; request a different alignment via `Allocate(bytes, alignment)`. CPU allocations are zero-initialized and scrubbed before free (best-effort).
 - Thread-safety: `Backend` creation and singleton access are thread-safe. Streams can be created from multiple threads. Submitting work to a stream is thread-safe; each stream synchronizes its own tasks.
 - Determinism: CPU backend executes tasks in the order submitted per stream. RNG builtins (`philox`, `threefry`, distribution samplers) are deterministic given the same seed/stream/counter. Parallel kernels may reorder floating-point operations; use a single-threaded stream for strict determinism.
-- Unsupported/not implemented: no device memory pools, no NUMA pinning, no events with external waiting, no advanced scheduling/priorities, no device/host transfers beyond host allocations. Capability flags reflect current support (dense/sparse/ragged tensors, FFT/BLAS/conv are routed through CPU implementations only).
+- CPU limitations: no NUMA pinning, no events with external waiting, and no advanced scheduling/priorities. GPU device memory pools and GPU operation support are described separately below and depend on the selected backend.
 
 ## Stream/Queue Semantics
 - Ordering: each `Stream` is FIFO. Submissions to the same stream are executed in order. There is no implicit ordering between different streams.

@@ -57,7 +57,8 @@ document describes syntax only.
   `to_dense`, `to_sparse_csr`, `to_sparse_coo`. Ragged elementwise ops require matching
   `row_splits`; sparse formats must match for sparse⊕sparse; dense⊕sparse densifies sparse.
 - Linear algebra: `matmul` and `transpose` support 2D dense tensors (sparse inputs are densified).
-  Other LA ops (solve/QR/LU/SVD) are not implemented yet.
+  `solve`, `lu`, and `qr` have CPU implementations; `svd` currently supports 2×2 matrices only.
+  Available GPU backends may accelerate supported operations.
 - Convolution/pooling: `conv2d` (valid padding, dense only) and `max_pool2d` (integer kernels, no
   stride/dilation yet) operate on 2D tensors.
 - FFT: `fft1d` (dense-only) returns `(real_tensor, imag_tensor)`; implementation is naive O(n^2).

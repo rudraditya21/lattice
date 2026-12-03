@@ -1,4 +1,7 @@
-# Type System Plan
+# Type System: Current Behavior and Design Notes
+
+This document combines current language behavior with design notes. Sections marked as plans or
+future work are not promises that the feature is implemented.
 
 ## Goals
 - Serve scientific/statistical workloads with predictable promotion rules and explicitness for lossy conversions.
@@ -26,7 +29,8 @@
   elementwise operations.
 - Tuples: fixed-length, immutable positional collections; element dtypes tracked when known; structural equality and assignment require matching length and element dtypes.
 - Records: ordered immutable field sets `{name: value}`; keys are strings/identifiers; field dtypes tracked when known; structural equality and assignment require matching names/order and dtypes.
-- Future: sparse/ragged variants gated behind flags (design below).
+- Tensor runtime values currently include dense, sparse CSR/COO, and ragged forms. Their type
+  checking and operation support remains more limited than the dense tensor path.
 
 ## Type Hints and Inference
 - Optional annotations on function parameters/returns: `func add(a: f64, b: f64) -> f64 { ... }`.
@@ -50,9 +54,13 @@
 ## Standard Library Considerations
 - Math functions overload across the numeric tower where meaningful (dtype-aware `abs`, `pow`, `gcd`, `lcm`, `mod`, `clamp`, `min`, `max`, `sum`, `mean`); exact types use exact algorithms when possible.
 - Conversions: `int()`, `float()`, `complex()`, `decimal()`, `rational()`, `tensor()` with explicit semantics; `cast(type, expr)` available.
-- Random features (e.g., typed RNG) are deferred until later; modules/imports are out of scope for now.
+- Typed RNG integration is deferred; deterministic RNG builtins are available. Modules/imports are
+  out of scope for now.
 
-## Sparse and Ragged Tensors (Plan)
+## Sparse and Ragged Tensors
+
+The constructors and conversions listed here are implemented. The design notes below describe
+intended validation and future extensions; they should not be read as guarantees of current behavior.
 - Goals: memory efficiency for structured sparsity; basic ragged (jagged) list-of-lists semantics for
   uneven dimensions; opt-in via constructors/flags to keep dense fast paths unchanged.
 - Storage formats:
@@ -62,12 +70,11 @@
   - Ragged: represent with a `values` buffer and a `row_splits`/`offsets` vector per ragged
     dimension; carry `dtype` and outer shape (number of rows). Indexing validates bounds; no
     broadcasting across ragged dims.
-- API surface (to be added):
-  - `tensor_dense(...)` (existing) remains default.
-  - `tensor_sparse_csr(shape, indptr, indices, values, dtype=...)`, `tensor_sparse_coo(shape,
-    coords, values, dtype=...)`.
-  - `tensor_ragged(row_splits, values, dtype=...)`.
-  - `to_dense(tensor)`, `to_sparse(tensor, format=...)` for conversions.
+- Current API: `tensor(...)` and `tensor_values(...)` create dense tensors;
+  `tensor_sparse_csr(shape, indptr, indices, values)`,
+  `tensor_sparse_coo(shape, rows, cols, values)`, and
+  `tensor_ragged(row_splits, values)` create sparse and ragged tensors.
+  `to_dense`, `to_sparse_csr`, and `to_sparse_coo` provide conversions.
 - Semantics and checks:
   - Shape/dtype validated at construction; sparse indices must be in-bounds and sorted (or flagged
     unsorted with a normalize step).

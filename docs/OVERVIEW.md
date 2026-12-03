@@ -4,8 +4,9 @@
 - Scientific computing and statistics with reproducibility and determinism as defaults.
 - Numeric rigor: full scalar tower (ints, floats, complex, decimal, rational), tensors/arrays, and typed builtins.
 - Gradual typing: optional annotations enforced at boundaries; dynamic when omitted.
-- Multi-backend ready: CPU reference backend today with alloc/stream/event scaffolding and capability
-  flags. GPU backends (OpenCL/CUDA/HIP/Metal) use in-house kernels rather than external BLAS/FFT libraries.
+- Multiple backends: CPU implementations provide fallback paths for supported operations; optional
+  OpenCL/CUDA/HIP/Metal backends accelerate selected operations. Some matrix multiplication paths
+  use backend-provided BLAS libraries.
 
 ## Syntax (C-like, expression-oriented)
 - Statements end by newline or `;`. Blocks with `{ ... }`.
@@ -38,9 +39,10 @@
 - `util::Error` with source line/col; parser/lexer/runtime/type errors halt execution.
 - Determinism: non-finite results rejected; division by zero and domain violations throw.
 
-## Backend Architecture (CPU today)
+## Backend Architecture
 - Interface: alloc/free, streams, events, capability flags, tensor/FFT/BLAS/conv descriptors; status/error codes.
 - CPU backend: aligned allocs with canaries, zero-init, scrub-on-free, pooling for small blocks, NUMA hint (`LATTICE_NUMA_NODE`), leak tracking.
+- Optional GPU backends provide device-specific memory and selected tensor operation implementations; available capabilities vary by backend.
 - Streams: fixed thread pool with task fusion and work stealing; dependencies via events; priorities tracked; deterministic mode for ordered execution.
 - Docs: see `docs/BACKEND.md` for guarantees/unsupported items.
 

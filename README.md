@@ -100,7 +100,7 @@ Results:
   - Conversion: `to_dense`, `to_sparse_csr`, `to_sparse_coo`.
 - Elementwise ops: `+ - * /` support dense⊕dense (broadcast), dense⊕sparse (densifies sparse), sparse⊕sparse (same format/shape), ragged⊕ragged (matching `row_splits`). Other mixes error with guidance.
 - Reductions: `sum`, `mean`, `var`, `std` reduce all elements; missing sparse entries count as zero; ragged reduces flat values. Results are cast to the tensor element dtype.
-- Linear algebra: `matmul` (2D only, requires BLAS/MPS/CLBlast) and `transpose` (2D only) on dense tensors; sparse inputs are densified first. More ops (solve/QR/LU/SVD) are not implemented yet.
+- Linear algebra: `matmul` (2D only, requires BLAS/MPS/CLBlast) and `transpose` (2D only) on dense tensors; sparse inputs are densified first. `solve`, `lu`, and `qr` have CPU implementations; `svd` currently supports 2×2 matrices only. Available GPU backends may accelerate supported operations.
 - Convolution/pooling: `conv2d(input2d, kernel2d)` with valid padding only; `max_pool2d(input2d, kh, kw)` with integer kernel sizes, no stride/dilation options yet.
 - FFT: `fft1d` returns a tuple `(real_tensor, imag_tensor)`; implementation is naive O(n^2) and dense-only.
 
