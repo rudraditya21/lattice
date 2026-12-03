@@ -4,6 +4,7 @@
 #include <sstream>
 #include <stdexcept>
 
+#include "ops_internal.h"
 #include "util/error.h"
 
 namespace lattice::runtime {
@@ -111,6 +112,34 @@ Value ToDenseTensor(const Value& v, int line, int column) {
     }
     throw util::Error("Ragged tensor must be densified explicitly via to_dense",
                       line, column);
+}
+
+double ScalarF64(const Value& v, int line, int column) {
+    if (v.type == DType::kTensor) {
+        Value dense = ToDenseTensor(v, line, column);
+        if (dense.tensor.size != 1) {
+            throw util::Error("Expected scalar tensor", line, column);
+        }
+        return dense.tensor.Data()[0];
+    }
+    if (v.type == DType::kTensor) {
+        throw util::Error("Expected scalar value", line, column);
+    }
+    return v.f64;
+}
+
+std::vector<double> Tensor1DToVector(const Value& v, int line, int column) {
+    if (v.type != DType::kTensor) {
+        throw util::Error("Expected a tensor argument", line, column);
+    }
+    Value dense = ToDenseTensor(v, line, column);
+    if (dense.tensor.shape.size() != 1) {
+        throw util::Error("Expected a 1D tensor", line, column);
+    }
+    std::vector<double> out(static_cast<size_t>(dense.tensor.size), 0.0);
+    for (int64_t i = 0; i < dense.tensor.size; ++i)
+        out[static_cast<size_t>(i)] = dense.tensor.Data()[i];
+    return out;
 }
 
 Value DenseToCSR(const Value& dense) {

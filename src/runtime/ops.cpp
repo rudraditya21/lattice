@@ -17,7 +17,6 @@
 #include "runtime/decimal.h"
 #include "ops_internal.h"
 #include "runtime/tensor_gpu.h"
-#include "runtime/tensor_utils.h"
 #include "util/error.h"
 
 namespace lattice::runtime {
@@ -108,34 +107,6 @@ bool RequireBool(const Value& v, int line, int column) {
 
 DType PromoteTensorElem(DType a, DType b, int line, int column) {
     return PromoteType(a, b, line, column);
-}
-
-double ScalarF64(const Value& v, int line, int column) {
-    if (v.type == DType::kTensor) {
-        Value dense = ToDenseTensor(v, line, column);
-        if (dense.tensor.size != 1) {
-            throw util::Error("Expected scalar tensor", line, column);
-        }
-        return dense.tensor.Data()[0];
-    }
-    if (v.type == DType::kTensor) {
-        throw util::Error("Expected scalar value", line, column);
-    }
-    return v.f64;
-}
-
-std::vector<double> Tensor1DToVector(const Value& v, int line, int column) {
-    if (v.type != DType::kTensor) {
-        throw util::Error("Expected a tensor argument", line, column);
-    }
-    Value dense = ToDenseTensor(v, line, column);
-    if (dense.tensor.shape.size() != 1) {
-        throw util::Error("Expected a 1D tensor", line, column);
-    }
-    std::vector<double> out(static_cast<size_t>(dense.tensor.size), 0.0);
-    for (int64_t i = 0; i < dense.tensor.size; ++i)
-        out[static_cast<size_t>(i)] = dense.tensor.Data()[i];
-    return out;
 }
 
 void EnsureFiniteOrThrow(const Value& v, int line, int column) {
