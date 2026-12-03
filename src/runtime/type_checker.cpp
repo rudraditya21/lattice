@@ -1,7 +1,5 @@
 #include "runtime/type_checker.h"
 
-#include <numeric>
-
 #include "runtime/ops.h"
 #include "util/error.h"
 
@@ -194,6 +192,283 @@ bool TypeChecker::IsAssignable(const std::optional<Type>& from,
     return IsAssignableType(from.value(), to.value());
 }
 
+std::optional<Type> TypeChecker::TypeOfCall(
+    const parser::CallExpression* call) {
+    using parser::Identifier;
+    if (call->callee == "cast") {
+        if (call->args.size() != 2) {
+            throw util::Error(
+                "cast expects two arguments: type name and expression",
+                call->line, call->column);
+        }
+        auto* type_id = dynamic_cast<Identifier*>(call->args[0].get());
+        if (type_id == nullptr) {
+            throw util::Error(
+                "cast first argument must be a type name identifier",
+                call->line, call->column);
+        }
+        auto dt = LookupDType(type_id->name);
+        if (!dt.has_value()) {
+            throw util::Error("Unknown cast target type: " + type_id->name,
+                              call->line, call->column);
+        }
+        return dt;
+    }
+    std::vector<std::optional<Type>> arg_types;
+    arg_types.reserve(call->args.size());
+    for (const auto& arg : call->args) {
+        arg_types.push_back(TypeOf(arg.get()));
+    }
+
+    auto tensor_type = [&](TensorKind k,
+                           std::optional<DType> elem = std::nullopt) {
+        return Type::Tensor(k, elem);
+    };
+    auto promote_opt = [&](std::optional<DType> a,
+                           std::optional<DType> b) -> std::optional<DType> {
+        if (!a.has_value() && !b.has_value())
+            return std::nullopt;
+        if (!a.has_value())
+            return b;
+        if (!b.has_value())
+            return a;
+        return PromoteType(a.value(), b.value(), call->line, call->column);
+    };
+    auto elem_from_tuple =
+        [&](const std::optional<Type>& t) -> std::optional<DType> {
+        if (!t.has_value() || t->kind != DType::kTuple)
+            return std::nullopt;
+        std::optional<DType> elem;
+        for (const auto& e : t->tuple_elems) {
+            if (!e.has_value())
+                return std::nullopt;
+            if (e.value() == DType::kTuple || e.value() == DType::kRecord ||
+                e.value() == DType::kFunction ||
+                e.value() == DType::kTensor) {
+                return std::nullopt;
+            }
+            elem = promote_opt(elem, e.value());
+        }
+        return elem;
+    };
+    auto elem_from_values =
+        [&](const std::vector<std::optional<Type>>& args,
+            size_t start) -> std::optional<DType> {
+        std::optional<DType> elem;
+        for (size_t i = start; i < args.size(); ++i) {
+            if (!args[i].has_value())
+                return std::nullopt;
+            if (args[i]->kind == DType::kTensor)
+                return std::nullopt;
+            elem = promote_opt(elem, args[i]->kind);
+        }
+        return elem;
+    };
+
+    if (call->callee == "tensor") {
+        if (call->args.size() < 2) {
+            throw util::Error(
+                "tensor expects at least shape and fill value", call->line,
+                call->column);
+        }
+        std::optional<DType> elem;
+        if (!arg_types.empty() && arg_types.back().has_value()) {
+            elem = arg_types.back()->kind;
+        }
+        return tensor_type(TensorKind::kDense, elem);
+    }
+    if (call->callee == "tensor_values") {
+        if (call->args.empty()) {
+            throw util::Error("tensor_values expects at least one value",
+                              call->line, call->column);
+        }
+        std::optional<DType> elem;
+        if (call->args.size() == 1) {
+            elem = elem_from_tuple(arg_types[0]);
+        }
+        if (!elem.has_value()) {
+            elem = elem_from_values(arg_types, 0);
+        }
+        return tensor_type(TensorKind::kDense, elem);
+    }
+
+    auto fn = functions_.find(call->callee);
+    if (fn != functions_.end()) {
+        const auto& sig = fn->second;
+        if (sig.params.size() != call->args.size()) {
+            throw util::Error(call->callee + " expects " +
+                                  std::to_string(sig.params.size()) +
+                                  " arguments",
+                              call->line, call->column);
+        }
+        for (size_t i = 0; i < call->args.size(); ++i) {
+            if (!IsAssignable(arg_types[i], sig.params[i])) {
+                throw util::Error(
+                    "Type mismatch for argument " + std::to_string(i + 1) +
+                        " to " + call->callee + " (expected " +
+                        OptTypeName(sig.params[i]) + ", got " +
+                        OptTypeName(arg_types[i]) + ")",
+                    call->line, call->column);
+            }
+        }
+
+        if (call->callee == "tensor_sparse_csr" ||
+            call->callee == "tensor_sparse_coo") {
+            std::optional<DType> elem = elem_from_tuple(
+                arg_types.size() > 3 ? arg_types[3] : std::nullopt);
+            TensorKind kind = call->callee == "tensor_sparse_csr"
+                                  ? TensorKind::kSparseCSR
+                                  : TensorKind::kSparseCOO;
+            return tensor_type(kind, elem);
+        }
+        if (call->callee == "tensor_ragged") {
+            std::optional<DType> elem = elem_from_tuple(
+                arg_types.size() > 1 ? arg_types[1] : std::nullopt);
+            return tensor_type(TensorKind::kRagged, elem);
+        }
+        if (call->callee == "to_dense" || call->callee == "to_sparse_csr" ||
+            call->callee == "to_sparse_coo") {
+            TensorKind kind = TensorKind::kDense;
+            if (call->callee == "to_sparse_csr")
+                kind = TensorKind::kSparseCSR;
+            if (call->callee == "to_sparse_coo")
+                kind = TensorKind::kSparseCOO;
+            std::optional<DType> elem;
+            if (!arg_types.empty() && arg_types[0].has_value()) {
+                elem = arg_types[0]->tensor_elem;
+            }
+            return tensor_type(kind, elem);
+        }
+        if (call->callee == "sum" || call->callee == "mean" ||
+            call->callee == "var" || call->callee == "std") {
+            if (!arg_types.empty() && arg_types[0].has_value()) {
+                if (arg_types[0]->kind == DType::kTensor) {
+                    if (arg_types[0]->tensor_elem.has_value()) {
+                        return Type{arg_types[0]->tensor_elem.value()};
+                    }
+                    return std::nullopt;
+                }
+                if (IsNumericKind(arg_types[0]->kind)) {
+                    return Type{DType::kF64};
+                }
+                throw util::Error(
+                    call->callee + " expects a tensor or numeric value",
+                    call->line, call->column);
+            }
+            return std::nullopt;
+        }
+        if (call->callee == "sign") {
+            return Type{DType::kI32};
+        }
+        if (call->callee == "mod") {
+            if (arg_types.size() >= 2 && arg_types[0].has_value() &&
+                arg_types[1].has_value()) {
+                DType a = arg_types[0]->kind;
+                DType b = arg_types[1]->kind;
+                if (IsNumericKind(a) && IsNumericKind(b)) {
+                    if (IsFloatKind(a) || IsFloatKind(b) ||
+                        IsComplexKind(a) || IsComplexKind(b) ||
+                        a == DType::kDecimal || a == DType::kRational ||
+                        b == DType::kDecimal || b == DType::kRational) {
+                        return Type{DType::kF64};
+                    }
+                    return Type{DType::kI64};
+                }
+            }
+            return std::nullopt;
+        }
+        if (call->callee == "floor" || call->callee == "ceil" ||
+            call->callee == "round") {
+            return Type{DType::kF64};
+        }
+        if (call->callee == "min" || call->callee == "max") {
+            if (arg_types.size() >= 2 && arg_types[0].has_value() &&
+                arg_types[1].has_value()) {
+                return Type{PromoteType(arg_types[0]->kind,
+                                        arg_types[1]->kind, call->line,
+                                        call->column)};
+            }
+            return std::nullopt;
+        }
+        if (call->callee == "clamp") {
+            if (arg_types.size() >= 3 && arg_types[0].has_value() &&
+                arg_types[1].has_value() && arg_types[2].has_value()) {
+                auto t0 =
+                    PromoteType(arg_types[0]->kind, arg_types[1]->kind,
+                                call->line, call->column);
+                auto t1 = PromoteType(t0, arg_types[2]->kind, call->line,
+                                      call->column);
+                return Type{t1};
+            }
+            return std::nullopt;
+        }
+        if (call->callee == "transpose" || call->callee == "max_pool2d") {
+            std::optional<DType> elem;
+            if (!arg_types.empty() && arg_types[0].has_value()) {
+                elem = arg_types[0]->tensor_elem;
+            }
+            return tensor_type(TensorKind::kDense, elem);
+        }
+        if (call->callee == "matmul" || call->callee == "solve" ||
+            call->callee == "conv2d") {
+            std::optional<DType> elem;
+            if (arg_types.size() >= 2 && arg_types[0].has_value() &&
+                arg_types[1].has_value()) {
+                elem = promote_opt(arg_types[0]->tensor_elem,
+                                   arg_types[1]->tensor_elem);
+            }
+            return tensor_type(TensorKind::kDense, elem);
+        }
+        if (call->callee == "fft1d") {
+            return Type::Tuple({DType::kTensor, DType::kTensor});
+        }
+        if (call->callee == "lu" || call->callee == "qr") {
+            return Type::Tuple({DType::kTensor, DType::kTensor});
+        }
+        if (call->callee == "svd") {
+            return Type::Tuple(
+                {DType::kTensor, DType::kTensor, DType::kTensor});
+        }
+        if (call->callee == "regression") {
+            return Type::Tuple({DType::kF64, DType::kF64});
+        }
+        if (call->callee == "len") {
+            if (!arg_types.empty() && arg_types[0].has_value()) {
+                auto k = arg_types[0]->kind;
+                if (k != DType::kTensor && k != DType::kTuple &&
+                    k != DType::kRecord) {
+                    throw util::Error(
+                        "len expects tuple, record, or tensor", call->line,
+                        call->column);
+                }
+            }
+            return Type{DType::kI64};
+        }
+        if (call->callee == "keys" || call->callee == "values" ||
+            call->callee == "has_key") {
+            if (!arg_types.empty() && arg_types[0].has_value() &&
+                arg_types[0]->kind != DType::kRecord) {
+                throw util::Error(call->callee + " expects a record",
+                                  call->line, call->column);
+            }
+            if (call->callee == "has_key") {
+                if (arg_types.size() > 1 && arg_types[1].has_value() &&
+                    arg_types[1]->kind != DType::kString) {
+                    throw util::Error("has_key expects a string key",
+                                      call->line, call->column);
+                }
+                return Type{DType::kBool};
+            }
+            return sig.ret;
+        }
+        if (sig.ret.has_value()) {
+            return sig.ret;
+        }
+        return std::nullopt;
+    }
+    return std::nullopt;
+}
+
 std::optional<Type> TypeChecker::TypeOf(const parser::Expression* expr) {
     using parser::BinaryExpression;
     using parser::BinaryOp;
@@ -206,7 +481,6 @@ std::optional<Type> TypeChecker::TypeOf(const parser::Expression* expr) {
     using parser::StringLiteral;
     using parser::TupleLiteral;
     using parser::UnaryExpression;
-    using parser::UnaryOp;
 
     if (auto num = dynamic_cast<const NumberLiteral*>(expr)) {
         if (num->is_integer_token)
@@ -234,7 +508,26 @@ std::optional<Type> TypeChecker::TypeOf(const parser::Expression* expr) {
         return std::nullopt;
     }
     if (auto unary = dynamic_cast<const UnaryExpression*>(expr)) {
-        return TypeOf(unary->operand.get());
+        auto operand = TypeOf(unary->operand.get());
+        if (!operand.has_value())
+            return std::nullopt;
+        switch (operand->kind) {
+            case DType::kBool:
+                return operand;
+            case DType::kI32:
+            case DType::kI64:
+            case DType::kU32:
+            case DType::kU64:
+                return Type{DType::kI64};
+            case DType::kF32:
+            case DType::kF64:
+                return operand;
+            default:
+                throw util::Error(
+                    "Unary negate not supported for type " +
+                        TypeNameStr(*operand),
+                    unary->line, unary->column);
+        }
     }
     if (auto bin = dynamic_cast<const BinaryExpression*>(expr)) {
         auto lt = TypeOf(bin->lhs.get());
@@ -320,278 +613,7 @@ std::optional<Type> TypeChecker::TypeOf(const parser::Expression* expr) {
         return Type{PromoteType(lt->kind, rt->kind)};
     }
     if (auto call = dynamic_cast<const CallExpression*>(expr)) {
-        if (call->callee == "cast") {
-            if (call->args.size() != 2) {
-                throw util::Error(
-                    "cast expects two arguments: type name and expression",
-                    call->line, call->column);
-            }
-            auto* type_id = dynamic_cast<Identifier*>(call->args[0].get());
-            if (type_id == nullptr) {
-                throw util::Error(
-                    "cast first argument must be a type name identifier",
-                    call->line, call->column);
-            }
-            auto dt = LookupDType(type_id->name);
-            if (!dt.has_value()) {
-                throw util::Error("Unknown cast target type: " + type_id->name,
-                                  call->line, call->column);
-            }
-            return dt;
-        }
-        std::vector<std::optional<Type>> arg_types;
-        arg_types.reserve(call->args.size());
-        for (const auto& arg : call->args) {
-            arg_types.push_back(TypeOf(arg.get()));
-        }
-
-        auto tensor_type = [&](TensorKind k,
-                               std::optional<DType> elem = std::nullopt) {
-            return Type::Tensor(k, elem);
-        };
-        auto promote_opt = [&](std::optional<DType> a,
-                               std::optional<DType> b) -> std::optional<DType> {
-            if (!a.has_value() && !b.has_value())
-                return std::nullopt;
-            if (!a.has_value())
-                return b;
-            if (!b.has_value())
-                return a;
-            return PromoteType(a.value(), b.value(), call->line, call->column);
-        };
-        auto elem_from_tuple =
-            [&](const std::optional<Type>& t) -> std::optional<DType> {
-            if (!t.has_value() || t->kind != DType::kTuple)
-                return std::nullopt;
-            std::optional<DType> elem;
-            for (const auto& e : t->tuple_elems) {
-                if (!e.has_value())
-                    return std::nullopt;
-                if (e.value() == DType::kTuple || e.value() == DType::kRecord ||
-                    e.value() == DType::kFunction ||
-                    e.value() == DType::kTensor) {
-                    return std::nullopt;
-                }
-                elem = promote_opt(elem, e.value());
-            }
-            return elem;
-        };
-        auto elem_from_values =
-            [&](const std::vector<std::optional<Type>>& args,
-                size_t start) -> std::optional<DType> {
-            std::optional<DType> elem;
-            for (size_t i = start; i < args.size(); ++i) {
-                if (!args[i].has_value())
-                    return std::nullopt;
-                if (args[i]->kind == DType::kTensor)
-                    return std::nullopt;
-                elem = promote_opt(elem, args[i]->kind);
-            }
-            return elem;
-        };
-
-        if (call->callee == "tensor") {
-            if (call->args.size() < 2) {
-                throw util::Error(
-                    "tensor expects at least shape and fill value", call->line,
-                    call->column);
-            }
-            std::optional<DType> elem;
-            if (!arg_types.empty() && arg_types.back().has_value()) {
-                elem = arg_types.back()->kind;
-            }
-            return tensor_type(TensorKind::kDense, elem);
-        }
-        if (call->callee == "tensor_values") {
-            if (call->args.empty()) {
-                throw util::Error("tensor_values expects at least one value",
-                                  call->line, call->column);
-            }
-            std::optional<DType> elem;
-            if (call->args.size() == 1) {
-                elem = elem_from_tuple(arg_types[0]);
-            }
-            if (!elem.has_value()) {
-                elem = elem_from_values(arg_types, 0);
-            }
-            return tensor_type(TensorKind::kDense, elem);
-        }
-
-        auto fn = functions_.find(call->callee);
-        if (fn != functions_.end()) {
-            const auto& sig = fn->second;
-            if (sig.params.size() != call->args.size()) {
-                throw util::Error(call->callee + " expects " +
-                                      std::to_string(sig.params.size()) +
-                                      " arguments",
-                                  call->line, call->column);
-            }
-            for (size_t i = 0; i < call->args.size(); ++i) {
-                if (!IsAssignable(arg_types[i], sig.params[i])) {
-                    throw util::Error(
-                        "Type mismatch for argument " + std::to_string(i + 1) +
-                            " to " + call->callee + " (expected " +
-                            OptTypeName(sig.params[i]) + ", got " +
-                            OptTypeName(arg_types[i]) + ")",
-                        call->line, call->column);
-                }
-            }
-
-            if (call->callee == "tensor_sparse_csr" ||
-                call->callee == "tensor_sparse_coo") {
-                std::optional<DType> elem = elem_from_tuple(
-                    arg_types.size() > 3 ? arg_types[3] : std::nullopt);
-                TensorKind kind = call->callee == "tensor_sparse_csr"
-                                      ? TensorKind::kSparseCSR
-                                      : TensorKind::kSparseCOO;
-                return tensor_type(kind, elem);
-            }
-            if (call->callee == "tensor_ragged") {
-                std::optional<DType> elem = elem_from_tuple(
-                    arg_types.size() > 1 ? arg_types[1] : std::nullopt);
-                return tensor_type(TensorKind::kRagged, elem);
-            }
-            if (call->callee == "to_dense" || call->callee == "to_sparse_csr" ||
-                call->callee == "to_sparse_coo") {
-                TensorKind kind = TensorKind::kDense;
-                if (call->callee == "to_sparse_csr")
-                    kind = TensorKind::kSparseCSR;
-                if (call->callee == "to_sparse_coo")
-                    kind = TensorKind::kSparseCOO;
-                std::optional<DType> elem;
-                if (!arg_types.empty() && arg_types[0].has_value()) {
-                    elem = arg_types[0]->tensor_elem;
-                }
-                return tensor_type(kind, elem);
-            }
-            if (call->callee == "sum" || call->callee == "mean" ||
-                call->callee == "var" || call->callee == "std") {
-                if (!arg_types.empty() && arg_types[0].has_value()) {
-                    if (arg_types[0]->kind == DType::kTensor) {
-                        if (arg_types[0]->tensor_elem.has_value()) {
-                            return Type{arg_types[0]->tensor_elem.value()};
-                        }
-                        return std::nullopt;
-                    }
-                    if (IsNumericKind(arg_types[0]->kind)) {
-                        return Type{DType::kF64};
-                    }
-                    throw util::Error(
-                        call->callee + " expects a tensor or numeric value",
-                        call->line, call->column);
-                }
-                return std::nullopt;
-            }
-            if (call->callee == "sign") {
-                return Type{DType::kI32};
-            }
-            if (call->callee == "mod") {
-                if (arg_types.size() >= 2 && arg_types[0].has_value() &&
-                    arg_types[1].has_value()) {
-                    DType a = arg_types[0]->kind;
-                    DType b = arg_types[1]->kind;
-                    if (IsNumericKind(a) && IsNumericKind(b)) {
-                        if (IsFloatKind(a) || IsFloatKind(b) ||
-                            IsComplexKind(a) || IsComplexKind(b) ||
-                            a == DType::kDecimal || a == DType::kRational ||
-                            b == DType::kDecimal || b == DType::kRational) {
-                            return Type{DType::kF64};
-                        }
-                        return Type{DType::kI64};
-                    }
-                }
-                return std::nullopt;
-            }
-            if (call->callee == "floor" || call->callee == "ceil" ||
-                call->callee == "round") {
-                return Type{DType::kF64};
-            }
-            if (call->callee == "min" || call->callee == "max") {
-                if (arg_types.size() >= 2 && arg_types[0].has_value() &&
-                    arg_types[1].has_value()) {
-                    return Type{PromoteType(arg_types[0]->kind,
-                                            arg_types[1]->kind, call->line,
-                                            call->column)};
-                }
-                return std::nullopt;
-            }
-            if (call->callee == "clamp") {
-                if (arg_types.size() >= 3 && arg_types[0].has_value() &&
-                    arg_types[1].has_value() && arg_types[2].has_value()) {
-                    auto t0 =
-                        PromoteType(arg_types[0]->kind, arg_types[1]->kind,
-                                    call->line, call->column);
-                    auto t1 = PromoteType(t0, arg_types[2]->kind, call->line,
-                                          call->column);
-                    return Type{t1};
-                }
-                return std::nullopt;
-            }
-            if (call->callee == "transpose" || call->callee == "max_pool2d") {
-                std::optional<DType> elem;
-                if (!arg_types.empty() && arg_types[0].has_value()) {
-                    elem = arg_types[0]->tensor_elem;
-                }
-                return tensor_type(TensorKind::kDense, elem);
-            }
-            if (call->callee == "matmul" || call->callee == "solve" ||
-                call->callee == "conv2d") {
-                std::optional<DType> elem;
-                if (arg_types.size() >= 2 && arg_types[0].has_value() &&
-                    arg_types[1].has_value()) {
-                    elem = promote_opt(arg_types[0]->tensor_elem,
-                                       arg_types[1]->tensor_elem);
-                }
-                return tensor_type(TensorKind::kDense, elem);
-            }
-            if (call->callee == "fft1d") {
-                return Type::Tuple({DType::kTensor, DType::kTensor});
-            }
-            if (call->callee == "lu" || call->callee == "qr") {
-                return Type::Tuple({DType::kTensor, DType::kTensor});
-            }
-            if (call->callee == "svd") {
-                return Type::Tuple(
-                    {DType::kTensor, DType::kTensor, DType::kTensor});
-            }
-            if (call->callee == "regression") {
-                return Type::Tuple({DType::kF64, DType::kF64});
-            }
-            if (call->callee == "len") {
-                if (!arg_types.empty() && arg_types[0].has_value()) {
-                    auto k = arg_types[0]->kind;
-                    if (k != DType::kTensor && k != DType::kTuple &&
-                        k != DType::kRecord) {
-                        throw util::Error(
-                            "len expects tuple, record, or tensor", call->line,
-                            call->column);
-                    }
-                }
-                return Type{DType::kI64};
-            }
-            if (call->callee == "keys" || call->callee == "values" ||
-                call->callee == "has_key") {
-                if (!arg_types.empty() && arg_types[0].has_value() &&
-                    arg_types[0]->kind != DType::kRecord) {
-                    throw util::Error(call->callee + " expects a record",
-                                      call->line, call->column);
-                }
-                if (call->callee == "has_key") {
-                    if (arg_types.size() > 1 && arg_types[1].has_value() &&
-                        arg_types[1]->kind != DType::kString) {
-                        throw util::Error("has_key expects a string key",
-                                          call->line, call->column);
-                    }
-                    return Type{DType::kBool};
-                }
-                return sig.ret;
-            }
-            if (sig.ret.has_value()) {
-                return sig.ret;
-            }
-            return std::nullopt;
-        }
-        return std::nullopt;
+        return TypeOfCall(call);
     }
     if (auto tuple = dynamic_cast<const TupleLiteral*>(expr)) {
         Type t;

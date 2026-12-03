@@ -25,6 +25,7 @@ class TypeChecker {
     using Scope = std::unordered_map<std::string, std::optional<Type>>;
 
     std::optional<Type> TypeOf(const parser::Expression* expr);
+    std::optional<Type> TypeOfCall(const parser::CallExpression* call);
     void CheckStatement(parser::Statement* stmt);
     void CheckBlock(const parser::BlockStatement* block);
     void CheckFunction(parser::FunctionStatement* fn);
