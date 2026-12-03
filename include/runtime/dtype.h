@@ -35,6 +35,8 @@ enum class DType {
     kRecord
 };
 
+std::string DTypeToString(DType type);
+
 struct Type {
     DType kind = DType::kBool;
     // Optional element dtypes for tuples; empty means unknown length in dynamic
