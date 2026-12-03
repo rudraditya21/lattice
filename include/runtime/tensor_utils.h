@@ -11,6 +11,9 @@
 namespace lattice::runtime {
 
 std::string ShapeToString(const std::vector<int64_t>& shape);
+std::vector<int64_t> RowMajorStrides(const std::vector<int64_t>& shape);
+bool IsContiguousStrides(const std::vector<int64_t>& shape,
+                         const std::vector<int64_t>& strides);
 
 std::optional<std::vector<int64_t>> BroadcastShape(
     const std::vector<int64_t>& a,

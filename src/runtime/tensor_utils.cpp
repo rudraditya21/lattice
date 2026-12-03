@@ -1,5 +1,6 @@
 #include "runtime/tensor_utils.h"
 
+#include <algorithm>
 #include <sstream>
 #include <stdexcept>
 
@@ -17,6 +18,22 @@ std::string ShapeToString(const std::vector<int64_t>& shape) {
     }
     oss << "]";
     return oss.str();
+}
+
+std::vector<int64_t> RowMajorStrides(const std::vector<int64_t>& shape) {
+    std::vector<int64_t> strides(shape.size(), 1);
+    int64_t stride = 1;
+    for (int64_t i = static_cast<int64_t>(shape.size()) - 1; i >= 0; --i) {
+        strides[static_cast<size_t>(i)] = stride;
+        stride *= shape[static_cast<size_t>(i)];
+    }
+    return strides;
+}
+
+bool IsContiguousStrides(const std::vector<int64_t>& shape,
+                         const std::vector<int64_t>& strides) {
+    return shape.size() == strides.size() &&
+           RowMajorStrides(shape) == strides;
 }
 
 std::optional<std::vector<int64_t>> BroadcastShape(

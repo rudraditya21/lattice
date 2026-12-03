@@ -77,23 +77,6 @@ bool TryBlasMatmul(const Value& lhs,
 #endif
 }
 
-std::vector<int64_t> RowMajorStrides(const std::vector<int64_t>& shape) {
-    std::vector<int64_t> strides(shape.size(), 1);
-    int64_t stride = 1;
-    for (int i = static_cast<int>(shape.size()) - 1; i >= 0; --i) {
-        strides[i] = stride;
-        stride *= shape[static_cast<size_t>(i)];
-    }
-    return strides;
-}
-
-bool IsContiguousStrides(const std::vector<int64_t>& shape,
-                         const std::vector<int64_t>& strides) {
-    if (shape.size() != strides.size())
-        return false;
-    return RowMajorStrides(shape) == strides;
-}
-
 bool TryBlasAxpy(const Value& x,
                  const Value& base,
                  DType elem,
