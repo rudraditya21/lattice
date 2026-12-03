@@ -23,7 +23,8 @@ The project is organized with headers in `include/` and sources in `src/`.
 
 ## Layout
 - `include/` – public headers (`lexer/`, `parser/`, `runtime/`, `repl/`, `builtin/`, `util/`)
-- `src/` – implementation (`lexer/`, `parser/`, `runtime/`, `repl/`, `builtin/`, `main.cpp`)
+- `src/` – implementation (`lexer/`, `parser/`, `runtime/`, `repl/`, `builtin/`)
+- `main.cpp` – command-line entry point at the repository root
 - `tests/` – modular tests under `tests/{lexer,parser,runtime,builtin,util,repl}` with shared helpers at `tests/test_util.*` and entry in `tests/main.cpp`
 - `CMakeLists.txt` – build configuration
 - `.clang-format` – formatting rules
