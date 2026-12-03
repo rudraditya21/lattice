@@ -337,26 +337,6 @@ std::string ValueTypeName(const Value& v) {
     return DTypeToString(v.type);
 }
 
-std::string CombineNumericType(const Value& lhs, const Value& rhs) {
-    auto is_floatish = [](const std::string& t) {
-        return t == "f16" || t == "f32" || t == "f64" || t == "bfloat16" ||
-               t.rfind("complex", 0) == 0;
-    };
-    auto is_intish = [](const std::string& t) {
-        return !t.empty() && (t[0] == 'i' || t[0] == 'u');
-    };
-    const std::string& lt = lhs.type_name;
-    const std::string& rt = rhs.type_name;
-    if (is_floatish(lt) || is_floatish(rt)) {
-        return "f64";  // default float promotion
-    }
-    if (is_intish(lt))
-        return lt;
-    if (is_intish(rt))
-        return rt;
-    return "f64";
-}
-
 int ComplexRank(DType t) {
     if (t == DType::kC128)
         return 2;
