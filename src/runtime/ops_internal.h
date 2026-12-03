@@ -12,6 +12,8 @@ namespace lattice::runtime {
 bool IsComplex(DType type);
 bool IsFloat(DType type);
 bool IsDenseTensor(const Value& value);
+bool RequireBool(const Value& value, int line, int column);
+bool ValueMatchesType(const Value& value, const std::string& type_name);
 void EnsureFiniteOrThrow(const Value& value, int line, int column);
 DType PromoteTensorElem(DType lhs, DType rhs, int line, int column);
 uint64_t Philox2x32(uint64_t counter, uint64_t key);
