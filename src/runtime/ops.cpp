@@ -1635,41 +1635,15 @@ Value Evaluator::EvaluateIdentifier(const parser::Identifier& identifier) {
     return value.value();
 }
 
-Value Evaluator::EvaluateCall(const parser::CallExpression& call) {
-    if (!env_) {
-        throw util::Error("Environment is not configured", 0, 0);
-    }
-    // Handle cast before evaluating all args to allow type-name first arg.
-    if (call.callee == "cast") {
-        if (call.args.size() != 2) {
-            throw util::Error(
-                "cast expects two arguments: type name and expression",
-                call.line, call.column);
-        }
-        const auto* type_id =
-            dynamic_cast<const parser::Identifier*>(call.args[0].get());
-        if (type_id == nullptr) {
-            throw util::Error(
-                "cast first argument must be a type name identifier", call.line,
-                call.column);
-        }
-        auto dt = LookupDType(type_id->name);
-        if (!dt.has_value()) {
-            throw util::Error("Unknown cast target type: " + type_id->name,
-                              call.line, call.column);
-        }
-        Value v = Evaluate(*call.args[1]);
-        return CastTo(dt.value(), v, call.line, call.column);
-    }
-    std::vector<Value> args;
-    args.reserve(call.args.size());
-    for (const auto& arg : call.args) {
-        args.push_back(Evaluate(*arg));
-    }
-    const std::string& name = call.callee;
-    int call_line = call.line;
-    int call_col = call.column;
-    auto expect_args = [&](const std::string& func) {
+namespace {
+
+struct BuiltinCallContext {
+    const std::string& name;
+    const std::vector<Value>& args;
+    int line;
+    int column;
+
+    void ExpectArgs(const std::string& func) const {
         const auto& signatures = BuiltinSignatures();
         auto signature = signatures.find(func);
         if (signature == signatures.end()) {
@@ -1678,79 +1652,29 @@ Value Evaluator::EvaluateCall(const parser::CallExpression& call) {
         const size_t expected_count = signature->second.params.size();
         if (args.size() != expected_count) {
             throw util::Error(
-                func + " expects " + std::to_string(expected_count) + " arguments",
-                call_line, call_col);
+                func + " expects " + std::to_string(expected_count) +
+                    " arguments",
+                line, column);
         }
-    };
-    auto found = env_->Get(name);
-    if (found.has_value() && found->type == DType::kFunction) {
-        auto fn = found->function;
-        if (fn == nullptr) {
-            throw util::Error("Function is null: " + name, call.line,
-                              call.column);
-        }
-        if (fn->body == nullptr) {
-            if (name == "print") {
-                expect_args(name);
-                std::cout << args[0].ToString() << "\n";
-                return Value::Number(0.0);
-            }
-            throw util::Error("Function has no body: " + name, call.line,
-                              call.column);
-        }
-        if (fn->parameters.size() != args.size()) {
-            throw util::Error(name + " expects " +
-                                  std::to_string(fn->parameters.size()) +
-                                  " arguments",
-                              call.line, call.column);
-        }
-        auto fn_env = std::make_shared<Environment>(fn->defining_env);
-        for (size_t i = 0; i < args.size(); ++i) {
-            if (!fn->parameter_types.empty() &&
-                i < fn->parameter_types.size()) {
-                const std::string& annot = fn->parameter_types[i];
-                if (!annot.empty() && !ValueMatchesType(args[i], annot)) {
-                    throw util::Error("Type mismatch for parameter '" +
-                                          fn->parameters[i] + "' (expected " +
-                                          annot + ", got " +
-                                          ValueTypeName(args[i]) + ")",
-                                      call.line, call.column);
-                }
-            }
-            fn_env->Define(fn->parameters[i], args[i]);
-        }
-        Evaluator fn_evaluator(fn_env);
-        ExecResult body_result = fn_evaluator.EvaluateStatement(*fn->body);
-        if (!fn->return_type.empty()) {
-            if (!body_result.value.has_value()) {
-                throw util::Error("Missing return value in function " + name,
-                                  call.line, call.column);
-            }
-            if (!ValueMatchesType(body_result.value.value(), fn->return_type)) {
-                throw util::Error(
-                    "Return type mismatch in function " + name + " (expected " +
-                        fn->return_type + ", got " +
-                        ValueTypeName(body_result.value.value()) + ")",
-                    call.line, call.column);
-            }
-            body_result.value->type_name = fn->return_type;
-        }
-        if (body_result.control == ControlSignal::kReturn &&
-            body_result.value.has_value()) {
-            return body_result.value.value();
-        }
-        if (body_result.value.has_value()) {
-            return body_result.value.value();
-        }
-        return Value::Number(0.0);
     }
-    auto ensure_not_tensor = [&](const Value& v, const std::string& func) {
-        if (v.type == DType::kTensor) {
-            throw util::Error(func + " does not support tensor arguments",
-                              call_line, call_col);
-        }
-    };
 
+    void EnsureNotTensor(const Value& value, const std::string& func) const {
+        if (value.type == DType::kTensor) {
+            throw util::Error(func + " does not support tensor arguments", line,
+                              column);
+        }
+    }
+};
+
+std::optional<Value> EvaluateValueBuiltin(
+    const BuiltinCallContext& context) {
+    const std::string& name = context.name;
+    const std::vector<Value>& args = context.args;
+    const int call_line = context.line;
+    const int call_col = context.column;
+    auto expect_args = [&context](const std::string& func) {
+        context.ExpectArgs(func);
+    };
     if (name == "set_decimal_precision") {
         expect_args(name);
         int p = static_cast<int>(args[0].f64);
@@ -2132,6 +2056,22 @@ Value Evaluator::EvaluateCall(const parser::CallExpression& call) {
         return Value::TensorSparseCOO({rows, cols}, std::move(r), std::move(c),
                                       std::move(vals), v.tensor.elem_type);
     }
+    return std::nullopt;
+}
+
+std::optional<Value> EvaluateScalarMathBuiltin(
+    const BuiltinCallContext& context) {
+    const std::string& name = context.name;
+    const std::vector<Value>& args = context.args;
+    const int call_line = context.line;
+    const int call_col = context.column;
+    auto expect_args = [&context](const std::string& func) {
+        context.ExpectArgs(func);
+    };
+    auto ensure_not_tensor = [&context](const Value& value,
+                                        const std::string& func) {
+        context.EnsureNotTensor(value, func);
+    };
     if (name == "pow") {
         expect_args(name);
         ensure_not_tensor(args[0], name);
@@ -2246,6 +2186,18 @@ Value Evaluator::EvaluateCall(const parser::CallExpression& call) {
         }
         return Value::F64(std::fmod(args[0].f64, args[1].f64));
     }
+    return std::nullopt;
+}
+
+std::optional<Value> EvaluateTensorBuiltin(
+    const BuiltinCallContext& context) {
+    const std::string& name = context.name;
+    const std::vector<Value>& args = context.args;
+    const int call_line = context.line;
+    const int call_col = context.column;
+    auto expect_args = [&context](const std::string& func) {
+        context.ExpectArgs(func);
+    };
     if (name == "sum") {
         expect_args(name);
         const Value& v = args[0];
@@ -2932,6 +2884,18 @@ Value Evaluator::EvaluateCall(const parser::CallExpression& call) {
         Value v_t = make_dense_tensor(v_flat, {2, 2}, A.tensor.elem_type);
         return Value::Tuple({u_t, s_t, v_t});
     }
+    return std::nullopt;
+}
+
+std::optional<Value> EvaluateSpecialFunctionBuiltin(
+    const BuiltinCallContext& context) {
+    const std::string& name = context.name;
+    const std::vector<Value>& args = context.args;
+    const int call_line = context.line;
+    const int call_col = context.column;
+    auto expect_args = [&context](const std::string& func) {
+        context.ExpectArgs(func);
+    };
     if (name == "gamma") {
         expect_args(name);
         double x = ScalarF64(args[0], call_line, call_col);
@@ -3006,6 +2970,18 @@ Value Evaluator::EvaluateCall(const parser::CallExpression& call) {
         }
         return Value::F64(result);
     }
+    return std::nullopt;
+}
+
+std::optional<Value> EvaluateRandomAndStatisticsBuiltin(
+    const BuiltinCallContext& context) {
+    const std::string& name = context.name;
+    const std::vector<Value>& args = context.args;
+    const int call_line = context.line;
+    const int call_col = context.column;
+    auto expect_args = [&context](const std::string& func) {
+        context.ExpectArgs(func);
+    };
     if (name == "philox") {
         expect_args(name);
         uint64_t seed = static_cast<uint64_t>(
@@ -3322,6 +3298,18 @@ Value Evaluator::EvaluateCall(const parser::CallExpression& call) {
         double intercept = (sumy - slope * sumx) / n;
         return Value::Tuple({Value::F64(slope), Value::F64(intercept)});
     }
+    return std::nullopt;
+}
+
+std::optional<Value> EvaluateRecordBuiltin(
+    const BuiltinCallContext& context) {
+    const std::string& name = context.name;
+    const std::vector<Value>& args = context.args;
+    const int call_line = context.line;
+    const int call_col = context.column;
+    auto expect_args = [&context](const std::string& func) {
+        context.ExpectArgs(func);
+    };
     if (name == "keys") {
         expect_args(name);
         const Value& v = args[0];
@@ -3359,6 +3347,22 @@ Value Evaluator::EvaluateCall(const parser::CallExpression& call) {
         return Value::Bool(v.record.index.find(key.str) !=
                            v.record.index.end());
     }
+    return std::nullopt;
+}
+
+std::optional<Value> EvaluateRoundingBuiltin(
+    const BuiltinCallContext& context) {
+    const std::string& name = context.name;
+    const std::vector<Value>& args = context.args;
+    const int call_line = context.line;
+    const int call_col = context.column;
+    auto expect_args = [&context](const std::string& func) {
+        context.ExpectArgs(func);
+    };
+    auto ensure_not_tensor = [&context](const Value& value,
+                                        const std::string& func) {
+        context.EnsureNotTensor(value, func);
+    };
     if (name == "floor") {
         expect_args(name);
         ensure_not_tensor(args[0], name);
@@ -3434,6 +3438,125 @@ Value Evaluator::EvaluateCall(const parser::CallExpression& call) {
         int64_t res = std::max(v0.i64, v1.i64);
         return Value::I64(res);
     }
+    return std::nullopt;
+}
+
+}  // namespace
+
+Value Evaluator::EvaluateCall(const parser::CallExpression& call) {
+    if (!env_) {
+        throw util::Error("Environment is not configured", 0, 0);
+    }
+    // Handle cast before evaluating all args to allow type-name first arg.
+    if (call.callee == "cast") {
+        if (call.args.size() != 2) {
+            throw util::Error(
+                "cast expects two arguments: type name and expression",
+                call.line, call.column);
+        }
+        const auto* type_id =
+            dynamic_cast<const parser::Identifier*>(call.args[0].get());
+        if (type_id == nullptr) {
+            throw util::Error(
+                "cast first argument must be a type name identifier", call.line,
+                call.column);
+        }
+        auto dt = LookupDType(type_id->name);
+        if (!dt.has_value()) {
+            throw util::Error("Unknown cast target type: " + type_id->name,
+                              call.line, call.column);
+        }
+        Value v = Evaluate(*call.args[1]);
+        return CastTo(dt.value(), v, call.line, call.column);
+    }
+    std::vector<Value> args;
+    args.reserve(call.args.size());
+    for (const auto& arg : call.args) {
+        args.push_back(Evaluate(*arg));
+    }
+    const std::string& name = call.callee;
+    int call_line = call.line;
+    int call_col = call.column;
+    BuiltinCallContext builtin_context{name, args, call_line, call_col};
+    auto expect_args = [&builtin_context](const std::string& func) {
+        builtin_context.ExpectArgs(func);
+    };
+    auto found = env_->Get(name);
+    if (found.has_value() && found->type == DType::kFunction) {
+        auto fn = found->function;
+        if (fn == nullptr) {
+            throw util::Error("Function is null: " + name, call.line,
+                              call.column);
+        }
+        if (fn->body == nullptr) {
+            if (name == "print") {
+                expect_args(name);
+                std::cout << args[0].ToString() << "\n";
+                return Value::Number(0.0);
+            }
+            throw util::Error("Function has no body: " + name, call.line,
+                              call.column);
+        }
+        if (fn->parameters.size() != args.size()) {
+            throw util::Error(name + " expects " +
+                                  std::to_string(fn->parameters.size()) +
+                                  " arguments",
+                              call.line, call.column);
+        }
+        auto fn_env = std::make_shared<Environment>(fn->defining_env);
+        for (size_t i = 0; i < args.size(); ++i) {
+            if (!fn->parameter_types.empty() &&
+                i < fn->parameter_types.size()) {
+                const std::string& annot = fn->parameter_types[i];
+                if (!annot.empty() && !ValueMatchesType(args[i], annot)) {
+                    throw util::Error("Type mismatch for parameter '" +
+                                          fn->parameters[i] + "' (expected " +
+                                          annot + ", got " +
+                                          ValueTypeName(args[i]) + ")",
+                                      call.line, call.column);
+                }
+            }
+            fn_env->Define(fn->parameters[i], args[i]);
+        }
+        Evaluator fn_evaluator(fn_env);
+        ExecResult body_result = fn_evaluator.EvaluateStatement(*fn->body);
+        if (!fn->return_type.empty()) {
+            if (!body_result.value.has_value()) {
+                throw util::Error("Missing return value in function " + name,
+                                  call.line, call.column);
+            }
+            if (!ValueMatchesType(body_result.value.value(), fn->return_type)) {
+                throw util::Error(
+                    "Return type mismatch in function " + name + " (expected " +
+                        fn->return_type + ", got " +
+                        ValueTypeName(body_result.value.value()) + ")",
+                    call.line, call.column);
+            }
+            body_result.value->type_name = fn->return_type;
+        }
+        if (body_result.control == ControlSignal::kReturn &&
+            body_result.value.has_value()) {
+            return body_result.value.value();
+        }
+        if (body_result.value.has_value()) {
+            return body_result.value.value();
+        }
+        return Value::Number(0.0);
+    }
+    if (auto value = EvaluateValueBuiltin(builtin_context))
+        return *value;
+    if (auto value = EvaluateScalarMathBuiltin(builtin_context))
+        return *value;
+    if (auto value = EvaluateTensorBuiltin(builtin_context))
+        return *value;
+    if (auto value = EvaluateSpecialFunctionBuiltin(builtin_context))
+        return *value;
+    if (auto value = EvaluateRandomAndStatisticsBuiltin(builtin_context))
+        return *value;
+    if (auto value = EvaluateRecordBuiltin(builtin_context))
+        return *value;
+    if (auto value = EvaluateRoundingBuiltin(builtin_context))
+        return *value;
     throw util::Error("Unknown function: " + name, call_line, call_col);
 }
 
