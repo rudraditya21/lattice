@@ -24,7 +24,7 @@ backend-specific; an operation available on CPU is not necessarily available on 
 
 ## Backend Selection
 - `LATTICE_BACKEND=auto|cpu|opencl|cuda|hip|metal` selects a preferred backend; if unavailable, Lattice falls back to CPU. `auto` probes CUDA → HIP → Metal → OpenCL → CPU.
-- `LATTICE_KERNEL_DIR=<path>` overrides the kernel search directory (defaults to `./OpenCL`, `./CUDA`, `./HIP`, or `./Metal` depending on backend).
+- `LATTICE_KERNEL_DIR=<path>` overrides the kernel search directory (defaults to `./OpenCL`, `./CUDA`, `./HIP`, or `./Metal` depending on backend). CUDA and HIP kernel directories use shared includes from a sibling `GPUCommon` directory.
 - `LATTICE_CACHE_DIR=<path>` overrides the kernel cache directory (defaults to `./.lattice_cache`).
 - `LATTICE_CACHE_DISABLE=1` disables the persistent kernel cache (in-memory caches remain).
 - `LATTICE_CACHE_MAX_BYTES=<bytes|K|M|G>` caps total cache size (default 512M).
